@@ -136,7 +136,8 @@ for (let i = 0; i < 40 && E.state().boss; i++) {
   const st = E.state();
   if (st.boss) { aliveSteps++; minionsSeen += minionCount(st); modeSeen = st.boss.mode; }
 }
-check('1v1: boss hayattayken ufaklik yok', aliveSteps > 0 && minionsSeen === 0, { minionsSeen, aliveSteps });
+// TASARIM DEGISTI: boss savasinda suru ARTIK DURMUYOR (kullanici istegi).
+check('boss savasinda suru akmaya devam eder', aliveSteps > 0 && minionsSeen > 0, { minionsSeen, aliveSteps });
 check('boss AI calisiyor (mode)', !!modeSeen, modeSeen);
 
 // 6) boss olumu → ganimet (killBoss olumu aninda isler; ganimet toplanmadan spawn olur)
@@ -524,8 +525,9 @@ check('Esc ile vazgecilir', !E.peekInput() && JSON.parse(storage.ember_meta).nam
 check('tarayici prompt cagrilmadi', promptCalls === 0, promptCalls);
 
 // 61) KALICI GUCLENDIRMELER (meta ilerleme)
-storage.ember_meta = JSON.stringify(Object.assign(JSON.parse(storage.ember_meta), { gold: 99999 }));
-E.cheat.gold(0);
+// Altin BELLEKTEKI meta'dan okunuyor; storage'a yazmak yetmiyordu ve test
+// onceki testlerden biriken altina guveniyordu (sira degisince kiriliyordu).
+E.cheat.gold(99999);
 E.goto('perks');
 const g0p = E.state().gold;
 E.cheat.ui('buyperk', 'p_hp');
@@ -589,13 +591,15 @@ for (let i = 0; i < 400 && !E.state().boss; i++) { E.cheat.godhp(); if (E.state(
 const bAlive = E.state().boss;
 check('boss geldi', !!bAlive, bAlive);
 const bhp0 = bAlive ? bAlive.hp : 0;
-E.cheat.hit(bAlive.x, bAlive.y, 5000);
+// NOT: bossu OLDURMEYECEK kadar hasar ver. liveBosses() artik hp>0 filtreliyor,
+// olen boss aninda listeden dusuyor (eskiden olu referans duruyordu).
+E.cheat.hit(bAlive.x, bAlive.y, 200);
 const bhp1 = E.state().boss ? E.state().boss.hp : 0;
-check('boss OLUMSUZ DEGIL (hasar aliyor)', bhp1 < bhp0, { bhp0, bhp1 });
+check('boss OLUMSUZ DEGIL (hasar aliyor)', bhp1 > 0 && bhp1 < bhp0, { bhp0, bhp1 });
 // bosslar ekran disinda bile vurulabilir (kendi uyarilari var)
 E.cheat.bossTp(-200, -200);
 const bhp2 = E.state().boss.hp;
-E.cheat.hit(-200, -200, 5000);
+E.cheat.hit(-200, -200, 200);
 check('boss ekran disinda da vurulabilir', E.state().boss.hp < bhp2, { bhp2, now: E.state().boss.hp });
 
 // 65) MEYDAN OKUMA kabul edilince BOSSLAR CIFT gelir
@@ -652,6 +656,53 @@ if (E.state().state === 'challenge') { E.cheat.ui('chdecline'); E.step(2, 1/60);
 E.cheat.ui('editname'); E.step(3, 1/60); key('Escape'); E.step(2, 1/60);
 E.cheat.die(); E.step(3, 1/60);
 check('hicbir ekran cizim hatasi vermiyor', E.errors().count === errBefore, E.errors());
+
+// 64) MEYDAN OKUMA -> CIFT BOSS (kullanicinin bildirdigi kirik akis)
+// Eskiden tek `boss` degiskeni vardi: ikiz spawn ediliyordu ama takip edilmiyordu,
+// ilki olunce spawn geri geliyor ve ikinci olumde oyun bozuluyordu.
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.noPull(true);
+E.cheat.time(118); E.cheat.challengeAccept();
+check('meydan okuma carpani 2', E.state().challengeMul === 2, E.state().challengeMul);
+E.cheat.bossNow();
+for (let i = 0; i < 400 && E.cheat.bossCount() < 2; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2, 1/60); }
+check('CIFT boss geldi', E.cheat.bossCount() === 2, E.cheat.bossCount());
+check('state iki bossu bildiriyor', E.state().bosses === 2, E.state().bosses);
+
+// bir bossu oldur -> digeri HAYATTA kalmali, oyun bozulmamali
+const errB = E.errors().count;
+E.cheat.killBoss(); E.step(5, 1/60);
+check('bir boss olunce digeri yasar', E.cheat.bossCount() === 1, E.cheat.bossCount());
+check('oyun devam ediyor', E.state().state === 'play', E.state().state);
+check('boss olumu cizim hatasi vermez', E.errors().count === errB, E.errors());
+
+// ikincisini de oldur
+E.cheat.killBoss(); E.step(5, 1/60);
+check('ikinci boss da olebiliyor', E.cheat.bossCount() === 0, E.cheat.bossCount());
+check('iki boss olunce de saglam', E.state().state === 'play' && E.errors().count === errB, { st: E.state().state, err: E.errors() });
+
+// 65) BOSS savasinda spawn DURMAZ (yeni tasarim)
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+E.cheat.time(118); E.cheat.bossNow();
+for (let i = 0; i < 400 && !E.state().boss; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2, 1/60); }
+const beforeMin = Object.entries(E.state().types).filter(([t]) => t !== 'boss').reduce((a, [, n]) => a + n, 0);
+for (let i = 0; i < 60; i++) { E.cheat.godhp(); if (E.state().state === 'upgrade') { E.choose(0); continue; } E.step(10, 1/60); }
+const afterMin = Object.entries(E.state().types).filter(([t]) => t !== 'boss').reduce((a, [, n]) => a + n, 0);
+check('boss varken ufakliklar spawn olmaya devam eder', afterMin > 0, { beforeMin, afterMin });
+
+// 66) TUM boss tipleri oldurulunce oyun saglam kalir (The Eye dahil)
+for (let tier = 0; tier < 5; tier++) {
+  E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(118);
+  const e0 = E.errors().count;
+  for (let k = 0; k <= tier; k++) {
+    E.cheat.bossNow();
+    for (let i = 0; i < 400 && !E.state().boss; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2, 1/60); }
+    E.cheat.killAllBosses(); E.step(4, 1/60);
+  }
+  E.step(30, 1/60);
+  drain();                                  // boss ganimeti seviye atlatmis olabilir
+  check('boss tier ' + tier + ' oldurulunce oyun saglam', E.state().state === 'play' && E.errors().count === e0,
+    { tier, st: E.state().state, err: E.errors() });
+}
 
 // 56) SPRITE YUKLEYICI: beklenen tum gorseller GERCEKTEN isteniyor mu?
 // (loadImg imzasi degisip forEach ile kirildiginde oyun sessizce prosedurel cizime dusuyordu)
@@ -854,3 +905,59 @@ E.step(6, 1/60);
 const g1 = E.peekDrops().gold[0];
 const d1 = g1 ? Math.hypot(g1.x - 400, g1.y - 300) : 0;
 check('altin cekim alaninda oyuncuya akar', d0 > 0 && (!g1 || d1 < d0), { d0, d1, toplandi: !g1 });
+
+// 67) YERELLESTIRME (kullanici: "turkce secmeme ragmen dil uyumu SIFIR")
+{
+  const T = window.EMBER_L, W = window.EMBER_WORDS;
+  const langs = ['tr', 'es', 'de'];
+  const kTr = Object.keys(T.tr);
+  check('dil tablolari dolu', kTr.length > 400, kTr.length);
+  for (const lg of langs) {
+    const k = Object.keys(T[lg]);
+    check(lg + ' tablosu ayni anahtar kumesine sahip', k.length === kTr.length && kTr.every(x => T[lg][x] !== undefined),
+      { lang: lg, n: k.length, beklenen: kTr.length });
+    check(lg + ' kelime tablosu var', Array.isArray(W[lg]) && W[lg].length > 10, (W[lg] || []).length);
+  }
+
+  // Kullanicinin tek tek bildirdigi ekranlar
+  E.lang('tr');
+  const cases = [
+    ['CHOOSE AN UPGRADE', 'BIR YUKSELTME SEC'],          // karti secme basligi Turkce'ydi
+    ['COMMON', 'kart nadirligi'],
+    ['Damage taken -8%.', 'kart ozelligi'],              // kart yazilari Ingilizce kaliyordu
+    ['DAILY QUESTS', 'gunluk gorevler'],
+    ['Kill 150 enemies', 'gunluk gorev satiri'],
+    ['CHALLENGE', 'meydan okuma'],
+    ['Reroll costs 20 gold', 'reroll'],
+    ['EMBER', 'karakter adi BUYUK harf'],                // ustte Turkce altta Ingilizce hatasi
+    ['Ember', 'karakter adi normal'],
+    ['THE GREAT EYE', 'boss adi'],
+    ['CORE LOOP', 'rehber basligi'],
+    ['🛒 WANDERING MERCHANT', 'tuccar']
+  ];
+  for (const [src, ne] of cases) {
+    const out = E.tr(src);
+    check('tr(): ' + ne + ' cevriliyor', out !== src && !!out, { src, out });
+  }
+  // BUYUK harf varyanti da cevrilmeli ve BUYUK kalmali
+  check('BUYUK harf ceviri BUYUK kaliyor', E.tr('EMBER') === E.tr('EMBER').toLocaleUpperCase('tr'), E.tr('EMBER'));
+  // Ingilizce secilince hicbir sey degismemeli
+  E.lang('en');
+  check('en modunda ceviri yok', E.tr('CHOOSE AN UPGRADE') === 'CHOOSE AN UPGRADE', E.tr('CHOOSE AN UPGRADE'));
+  E.lang('en');
+}
+
+// 68) BOSS ADI <-> GORSELI: her boss'un sprite'i ve rengi tanimli olmali
+{
+  E.lang('en');
+  E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+  const gorulen = new Set();
+  for (let tier = 0; tier < 5; tier++) {
+    E.cheat.time(118); E.cheat.bossNow();
+    for (let i = 0; i < 400 && !E.state().boss; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2, 1/60); }
+    const b = E.state().boss;
+    if (b) gorulen.add(b.name);
+    E.cheat.killAllBosses(); E.step(4, 1/60);
+  }
+  check('5 farkli boss adi donuyor', gorulen.size === 5, [...gorulen]);
+}
