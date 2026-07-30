@@ -1,0 +1,23 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EMBER — Never Go Out</title>
+<meta name="description" content="EMBER — a single-screen arcade survivor. No victory, only survival. How long can you last?">
+<link rel="stylesheet" href="assets/font.css">
+<style>
+  html,body{margin:0;height:100%;background:#05060a;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+  #game{display:block;width:100vw;height:100vh;cursor:none;background:#05060a;}
+  #hint{position:fixed;left:14px;bottom:12px;color:#5a6b8c;font-size:12px;line-height:1.4;pointer-events:none;opacity:.55}
+</style>
+<canvas id="game"></canvas>
+<div id="hint">WASD move &nbsp;•&nbsp; Q/E abilities &nbsp;•&nbsp; auto fire &nbsp;•&nbsp; M mute &nbsp;•&nbsp; hold L for menu &nbsp;•&nbsp; see Guide for details</div>
+<script>
+  // ONLINE SERVER ADDRESS — global leaderboard / profile / friends.
+  // Leave empty to auto-detect: when the page is served over http(s) the game uses the
+  // SAME origin (so BASLAT.bat and "server also serves the game" setups need no config).
+  // If you host the game statically (Netlify / itch.io), deploy the server/ folder to
+  // Render or Railway and put its address here so it works for everyone:
+  //   window.EMBER_API = 'https://your-server.example.com';
+  window.EMBER_API = '';
+</script>
+<script src="assets/lang.js"></script>
+<script src="main.js"></script>

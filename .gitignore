@@ -1,0 +1,31 @@
+# ---- build output
+dist/
+installer/
+
+# ---- dependencies
+node_modules/
+server/node_modules/
+dist/desktop/node_modules/
+
+# ---- runtime data (player profiles — never commit)
+server/db.json
+*.log
+
+# ---- local tooling
+.claude/
+.vscode/
+.idea/
+
+# ---- OS noise
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- image pipeline backups (originals are large and not needed to build)
+assets/orijinal_boyut/
+assets/orijinaller/
+assets/frame_yedek/
+
+# ---- secrets, if a local env file is ever added
+.env
+.env.*

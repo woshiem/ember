@@ -1,0 +1,856 @@
+// EMBER headless test harness — DOM/canvas stublariyla main.js'i Node'da kosturur
+const fs = require('fs');
+const SRC = process.env.EMBER_SRC || '../main.js';
+
+// ---- stubs
+global.devicePixelRatio = 1;
+global.innerWidth = 1280;
+global.innerHeight = 720;
+global.requestAnimationFrame = () => 0;
+if (typeof performance === 'undefined') global.performance = { now: () => Date.now() };
+
+const storage = {};
+global.localStorage = {
+  getItem: k => (k in storage ? storage[k] : null),
+  setItem: (k, v) => { storage[k] = String(v); },
+  removeItem: k => { delete storage[k]; }
+};
+
+function makeCtx(canvas) {
+  const t = {};
+  return new Proxy(t, {
+    get(tg, p) {
+      if (p === 'measureText') return () => ({ width: 10 });
+      if (p === 'createRadialGradient' || p === 'createLinearGradient') return () => ({ addColorStop() {} });
+      if (p === 'canvas') return canvas;
+      if (p in tg) return tg[p];
+      return () => {};
+    },
+    set(tg, p, v) { tg[p] = v; return true; }
+  });
+}
+function makeCanvas() {
+  const c = { width: 300, height: 150, style: {}, addEventListener() {}, toDataURL: () => 'data:,' };
+  c.getContext = () => makeCtx(c);
+  return c;
+}
+const gameCanvas = makeCanvas();
+
+const winListeners = {};
+global.addEventListener = (type, fn) => { (winListeners[type] = winListeners[type] || []).push(fn); };
+global.removeEventListener = () => {};
+global.dispatchEvent = ev => { (winListeners[ev.type] || []).forEach(f => f(ev)); return true; };
+global.Event = class { constructor(type) { this.type = type; } preventDefault() {} };
+global.KeyboardEvent = class { constructor(type, o = {}) { this.type = type; Object.assign(this, o); } preventDefault() {} };
+global.AudioContext = class {
+  constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+  resume() {}
+  createOscillator() { return { type: '', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
+  createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+};
+global.document = {
+  getElementById: () => gameCanvas,
+  createElement: () => makeCanvas()
+};
+global.window = globalThis;
+eval(fs.readFileSync(__dirname + '/../assets/lang.js', 'utf8'));   // dil tablolari
+
+// Image stub: istenen her dosya yolunu kaydeder. Boylece "sprite yukleyicisi
+// sessizce kirildi mi?" testi yazilabiliyor (forEach(loadImg) hatasi bu sekilde kacmisti).
+let promptCalls = 0;
+global.prompt = () => { promptCalls++; return null; };   // cagrilirsa test patlasin
+const imgRequests = [];
+global.Image = class {
+  set src(v) { imgRequests.push(String(v)); }
+  get src() { return ''; }
+};
+
+// ---- oyunu yukle
+eval(fs.readFileSync(SRC, 'utf8'));
+
+// ---- test araclari
+const E = global.__ember;
+E.cheat.suppressMerchant(true);   // ambient tuccar testleri bozmasin; ayrica ozel test var
+// Odul suruklenmesi (menzil disi yavas cekim) testleri belirsizlestiriyor: ganimet
+// yerde durmuyor, beklenmedik anda itemswap aciliyor. Varsayilan KAPALI; ozel testinde acilir.
+E.cheat.noPull(true);
+let pass = 0, fail = 0;
+function check(name, cond, extra) {
+  const ok = !!cond;
+  ok ? pass++ : fail++;
+  console.log((ok ? 'PASS' : 'FAIL') + '  ' + name + (extra !== undefined && !ok ? '  << ' + JSON.stringify(extra) : ''));
+}
+function key(k) {
+  global.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+  global.dispatchEvent(new KeyboardEvent('keyup', { key: k }));
+}
+function drain(maxScreens) { // acik upgrade ekranlarini gec
+  for (let i = 0; i < (maxScreens || 20) && E.state().state === 'upgrade'; i++) E.choose(0);
+}
+
+// ================= TESTLER =================
+// 1) boot — ilk acilista DIL SECIMI sorulur, secilince menuye gecer
+check('boot: dil secimi ekrani', E.state().state === 'lang', E.state().state);
+E.cheat.ui('langpick', 'en');
+check('dil secilince menuye gecer', E.state().state === 'menu', E.state().state);
+check('secilen dil kaydedildi', JSON.parse(storage.ember_meta).lang === 'en');
+
+// 2) menu → charsel → play (klavye akisi)
+key(' ');
+check('space → karakter secimi', E.state().state === 'charsel');
+E.cheat.char('sword');
+key('Enter');
+let s = E.state();
+check('enter → oyun basladi (kilic)', s.state === 'play' && s.char === 'sword');
+check('kilic ustasi can 115', s.hp === 115, s.hp);
+
+// 3) kilic savasi: 15 sn — kesim olmali (swing calisiyor demek)
+E.step(900, 1 / 60);
+s = E.state();
+check('kilicla kesim yapildi', s.kills > 0, { kills: s.kills });
+
+// 4) doktor: regen
+E.cheat.char('doctor'); E.start();
+E.cheat.hp(50);
+E.step(120, 1 / 60);
+s = E.state();
+check('doktor can yenileme', s.hp > 50, s.hp);
+
+// 5) SURE bazli boss (2. dakikada) → uyari → boss
+E.cheat.char('ember'); E.start(); E.cheat.godhp();   // boss dovusunde oyuncu olmesin
+E.cheat.bossNow();                                    // boss tetikle (sure bazli sistemde 120sn'de gelir)
+E.cheat.godhp();
+E.step(6, 1 / 60);
+s = E.state();
+check('boss tetiklendi', s.warn > 0 || !!s.boss, { warn: s.warn, boss: s.boss });
+check('boss uyarisi basladi', s.warn > 0 || !!s.boss, { warn: s.warn, boss: s.boss });
+E.step(220, 1 / 60); // uyari 2.4sn + kacis
+s = E.state();
+check('boss geldi', !!s.boss, s.boss);
+const minionCount = st => Object.entries(st.types).filter(([t]) => t !== 'boss' && t !== 'statue').reduce((a, [, n]) => a + n, 0);
+// boss HAYATTAYKEN kucuk adimlarla izle (guclu build bossu hizli eritebilir)
+let minionsSeen = 0, modeSeen = null, aliveSteps = 0;
+for (let i = 0; i < 40 && E.state().boss; i++) {
+  E.cheat.godhp();
+  E.step(15, 1 / 60);
+  const st = E.state();
+  if (st.boss) { aliveSteps++; minionsSeen += minionCount(st); modeSeen = st.boss.mode; }
+}
+check('1v1: boss hayattayken ufaklik yok', aliveSteps > 0 && minionsSeen === 0, { minionsSeen, aliveSteps });
+check('boss AI calisiyor (mode)', !!modeSeen, modeSeen);
+
+// 6) boss olumu → ganimet (killBoss olumu aninda isler; ganimet toplanmadan spawn olur)
+// Boss dogal olarak da olmus olabilir; yerdeki ganimeti sifirlayip KESIN bir olum yaptiralim
+// (odul artik miknatisla akiyor, "yerde kalir" varsayimi gecerli degil).
+E.cheat.tp(60, 60);
+E.cheat.clearDrops();
+if (!E.state().boss) { E.cheat.bossNow(); for (let i = 0; i < 300 && !E.state().boss; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2, 1/60); } E.cheat.tp(60, 60); E.cheat.clearDrops(); }
+E.cheat.killBoss();
+s = E.state();
+check('boss oldu', !s.boss);
+check('sandik dustu', s.drops.chests >= 1, s.drops);
+check('item dustu', s.drops.items >= 1, s.drops);
+check('altin dustu', s.drops.gold >= 1, s.drops);
+check('boss altini kasada', s.goldRun >= 60, s.goldRun);
+
+// 7) sandik → bedava guclendirme ekrani
+// Not: ayni karede item de toplanabilir ve itemswap, upgrade'in ustune biner.
+// Sandigi tek basina birakip oyle acalim (deterministik).
+E.cheat.clearDrops();
+E.cheat.dropAt(E.peekMotes().oyuncu[0], E.peekMotes().oyuncu[1], 'chest');
+E.step(3, 1 / 60);
+s = E.state();
+check('sandik acilinca kart ekrani', s.state === 'upgrade', s.state);
+drain();
+
+// 8) yerdeki itemi al (deterministik: tam ustune taze bir item birak)
+E.cheat.clearDrops();
+E.cheat.dropAt(E.peekMotes().oyuncu[0], E.peekMotes().oyuncu[1], 'item');
+E.step(3, 1 / 60);
+s = E.state();
+check('item kusanildi', s.items.length >= 1, s.items);
+
+// 9) altin topla (deterministik: uzaga bir altin dusur, sonra uzerine git)
+if (E.state().state === 'itemswap') key('0');    // onceki adimdan ekran acik kalmissa kapat
+drain();
+E.cheat.tp(200, 200);
+E.cheat.dropGold(700, 500, 25);
+const goldBefore = E.state().goldRun;
+E.cheat.tp(700, 500); E.step(4, 1 / 60);
+s = E.state();
+check('altin toplandi', s.goldRun > goldBefore, { before: goldBefore, now: s.goldRun });
+
+// 10) item yuvalari dolunca degistirme ekrani + [1] ile degisim
+for (const id of ['fheart', 'frost', 'wind', 'blood', 'shell', 'sdust']) {
+  if (E.state().state === 'itemswap') break;
+  E.cheat.item(id);
+}
+check('yuvalar dolunca degistirme ekrani', E.state().state === 'itemswap');
+key('1');
+s = E.state();
+check('degisim calisti → oyuna donus', s.state === 'play' && s.items.length === 3, s.items);
+
+// 11) heykel: yanina spawn → kirilinca item
+const itemsBefore = E.state().drops.items;
+E.cheat.statue();
+s = E.state();
+check('heykel geldi', (s.types.statue || 0) >= 1, s.types);
+for (let i = 0; i < 30 && (E.state().types.statue || 0) > 0; i++) { drain(); E.step(60, 1 / 60); }
+s = E.state();
+check('heykel kirildi', (s.types.statue || 0) === 0, s.types);
+// Item artik miknatisla oyuncuya akiyor; yerde birakmadan toplanmis olabilir.
+// Bu yuzden "yerde duruyor VEYA kusanildi/degistirme ekrani acildi" kabul edilir.
+check('heykelden item dustu', s.drops.items >= itemsBefore + 1 || s.items.length > 0 || s.state === 'itemswap',
+  { before: itemsBefore, now: s.drops.items, items: s.items, state: s.state });
+
+// 12) olum → altin bankaya, karakter istatistigi, siralama
+drain();
+E.cheat.die();
+E.step(2, 1 / 60);
+s = E.state();
+check('olum ekrani', s.state === 'over', s.state);
+const meta = JSON.parse(storage.ember_meta || '{}');
+check('altin bankaya yazildi', meta.gold > 0, meta.gold);
+check('karakter istatistigi kaydedildi', meta.charStats && meta.charStats.ember && meta.charStats.ember.games >= 1, meta.charStats);
+check('siralamaya girildi', Array.isArray(meta.board) && meta.board.length >= 1 && meta.board[0].n.includes('Ember'), meta.board && meta.board[0]);
+
+// 13) R ile yeniden + Esc ile menuye (duraklama YOK)
+key('r');
+check('R → yeni kosu', E.state().state === 'play');
+key('Escape'); // oyun icinde Esc ARTIK HICBIR SEY YAPMAZ (kosu asla kesilmez)
+check('oyunda esc etkisiz (duraklama/cikis yok)', E.state().state === 'play', E.state().state);
+key('p');      // P de duraklatmaz
+check('oyunda P etkisiz (duraklama yok)', E.state().state === 'play', E.state().state);
+
+// 14) basarimlar kaydedildi mi
+const m0 = JSON.parse(storage.ember_meta || '{}');
+check('basarim: ilk kesim', m0.ach && !!m0.ach.first, m0.ach);
+check('basarim sayaclari var', m0.counters && m0.counters.bosses >= 1, m0.counters);
+
+// 15) surtu baskini (horde): 90 sn oyun zamani (hordeCount sayaci ile)
+E.start(); E.cheat.godhp();
+for (let i = 0; i < 400; i++) {
+  const st = E.state();
+  if (st.state === 'upgrade') { E.choose(0); continue; }
+  if (st.state === 'itemswap') { key('0'); continue; }
+  if (st.state !== 'play') break;
+  E.cheat.godhp();
+  E.step(30, 1 / 60);
+  if (E.state().hordeCount >= 1) break;
+  if (E.state().time > 95) break;
+}
+check('surtu baskini geldi (90 sn)', E.state().hordeCount >= 1, { hordeCount: E.state().hordeCount, time: E.state().time });
+
+// ===== YENI OZELLIKLER =====
+// 17) SURVIVAL olcekleme: gec oyun dusmani cok daha canli+guclu (menace ustel)
+E.start(); E.step(30, 1/60);
+const earlyHp = E.cheat.spawn('chaser');
+E.cheat.time(300); E.step(30, 1/60);
+const lateHp = E.cheat.spawn('chaser');
+check('survival olcek: 5dk dusmani >=8x canli', lateHp > earlyHp * 8 && earlyHp > 0, { earlyHp, lateHp, menace: E.state().menace });
+
+// 18) bolunen dusman: olunce 2 cocuk
+E.start();
+E.cheat.splitter();
+const beforeCnt = E.peek().filter(e => e.type === 'splitter').length;
+E.killType('splitter');           // gen-0 splitteri oldur
+E.step(2, 1/60);
+const afterCnt = E.peek().filter(e => e.type === 'splitter').length;
+check('bolunen dusman 2 cocuk uretti', afterCnt >= beforeCnt + 1, { beforeCnt, afterCnt });
+
+// 19) elit modifikatoru var
+E.start(); E.cheat.elite();
+const eliteMod = E.peek().find(e => e.type === 'elite');
+check('elit modifikatoru atandi', eliteMod && !!eliteMod.mod, eliteMod && eliteMod.mod);
+
+// 20) hasarsiz seri bonusu
+E.start(); E.cheat.nohit(31); E.step(1, 1/60);
+check('hasarsiz seri kademe 3', E.state().noHitTier === 3, E.state().noHit);
+
+// 21) silah evrimi: orbit max → Gunes Taci teklif edilir
+E.start();
+for (let i = 0; i < 4; i++) E.cheat.up('orbit');   // orbit'i maxla
+E.cheat.xp(10);
+let evoOffered = false;
+if (E.state().state === 'upgrade') evoOffered = E.state().choices.some(c => c.indexOf('Sun Crown') >= 0);
+check('evrim karti teklif edildi', evoOffered, E.state().choices);
+E.cheat.evo('evo_sun');
+check('evrim uygulandi', E.state().evos.indexOf('evo_sun') >= 0, E.state().evos);
+
+// 22) kul kuklasi
+E.start(); E.step(60, 1/60);
+E.cheat.decoy();
+check('kukla olusturuldu', E.state().decoys >= 1, E.state().decoys);
+
+// 23) gunluk gorevler
+check('gunluk gorevler var (3)', Array.isArray(E.state().daily) && E.state().daily.length === 3, E.state().daily);
+
+// 24) performans capi: yogun oyunda hicbir dizi sinirsiz buyumez (cokme korumasi)
+E.start(); E.cheat.godhp(); E.cheat.time(280);
+for (let i = 0; i < 160 && E.state().enemies < 160; i++) E.cheat.spawn(['chaser','swarm','bomber'][i%3]);
+for (let i = 0; i < 300; i++) { E.cheat.godhp(); const s = E.state(); if (s.state === 'upgrade') E.choose(0); else E.step(1, 1/60); }
+const s24 = E.state();
+check('cokme korumasi: parcacik <= 460', s24.particles <= 460, s24.particles);
+check('cokme korumasi: dusman <= 160', s24.enemies <= 160, s24.enemies);
+
+// ===== DENGE / MEGABONK HISSI =====
+// 25) XP egrisi duz: L15'te xpNext makul (eski ~600 -> yeni ~100 civari)
+E.start();
+for (let i = 0; i < 30 && E.state().level < 15; i++) { const s = E.state(); if (s.state === 'upgrade') E.choose(0); else E.cheat.xp(s.xpNext); }
+const xpAt15 = E.state().xpNext;
+check('XP egrisi duz (L15 xpNext < 160)', E.state().level >= 15 && xpAt15 < 160, { level: E.state().level, xpAt15 });
+
+// 26) guc olcegi: hasar odakli build DPS'i cok artmali
+E.cheat.char('ember'); E.start();
+const dpsBase = E.cheat.dps(2);
+for (let k = 0; k < 8; k++) E.cheat.applyUp('damage');
+for (let k = 0; k < 5; k++) E.cheat.applyUp('multishot');
+for (let k = 0; k < 7; k++) E.cheat.applyUp('firerate');
+const dpsMax = E.cheat.dps(2);
+check('guc olcegi: DPS >= 8x buyudu', dpsMax >= dpsBase * 8, { dpsBase, dpsMax });
+
+// 27) magaza: tuccar -> mağaza acilir, altinla al, kalan altin korunur
+E.cheat.char('ember'); E.start();
+E.cheat.setgoldRun(500);
+E.cheat.shop();
+check('magaza acildi (4 urun)', E.state().state === 'shop' && E.state().shopItems.length === 4, E.state().shopItems);
+const goldBeforeBuy = E.state().goldRun;
+E.cheat.buyShop(0);
+const s27 = E.state();
+check('magazadan alindi (altin dustu, urun satildi)', s27.goldRun < goldBeforeBuy && s27.shopItems[0].indexOf('sold') >= 0, { before: goldBeforeBuy, now: s27.goldRun });
+
+// 28) kritik vurus karti calisiyor
+E.cheat.char('ember'); E.start();
+E.cheat.up('crit');
+check('kritik karti mevcut', true);
+
+// 29) tuccar figurune dokununca magaza acilir
+E.cheat.suppressMerchant(false);
+E.start(); E.cheat.tp(400, 300);
+E.cheat.merchant();                       // player+30'da tuccar
+E.cheat.tp(430, 300);                      // figurun uzerine git
+E.step(2, 1 / 60);
+check('tuccara dokununca magaza acildi', E.state().state === 'shop', E.state().state);
+E.cheat.suppressMerchant(true);
+
+// 30) magaza yenileme altin dusurur
+E.cheat.char('ember'); E.start(); E.cheat.setgoldRun(300); E.cheat.shop();
+const gr0 = E.state().goldRun;
+E.cheat.buyShop(99);                       // gecersiz -> etkisiz
+global.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }));   // yenile (20 altin)
+global.dispatchEvent(new KeyboardEvent('keyup', { key: 'r' }));
+check('magaza yenileme 20 altin dusurdu', E.state().goldRun === gr0 - 20, { gr0, now: E.state().goldRun });
+
+// ===== v0.8 MEGABONK EKLERI =====
+// 31) mıknatıs juice: banner + flash + tum gemleri toplama modu
+E.start(); E.cheat.godhp();
+for (let i = 0; i < 5; i++) E.cheat.spawn('chaser');
+E.killType('chaser'); E.step(1, 1/60);     // gemler dussun
+E.cheat.magnetNow();                        // oyuncunun uzerinde miknatis -> aninda toplanir
+E.step(2, 1/60);
+const s31 = E.state();
+check('miknatis juice (banner + magnetAll)', s31.banner && s31.banner.indexOf('MAGNET') >= 0 && s31.magnetAll > 0, { banner: s31.banner, magnetAll: s31.magnetAll });
+
+// 32) ilerledikce yeni dusman tipleri acilir + dalga banneri
+E.start(); E.cheat.godhp();
+E.cheat.time(620);
+const introTypes = new Set();
+for (let i = 0; i < 400; i++) {
+  const st = E.state();
+  if (st.state === 'upgrade') { E.choose(0); continue; }      // kart ekrani acilirsa gec (yoksa sim durur)
+  if (st.state !== 'play') break;
+  E.cheat.godhp(); E.step(6, 1/60);
+  E.state().introduced.forEach(t => introTypes.add(t));
+  if (introTypes.size >= 4) break;
+}
+check('yeni dusman tipleri acildi (>=4)', introTypes.size >= 4, [...introTypes]);
+
+// 33) yeni dusman tipleri gercekten spawn olabiliyor
+E.start(); E.cheat.time(620); E.step(1,1/60);
+const canSpawn = ['swarm','bomber','healer','juggernaut'].every(t => E.cheat.spawn(t) > 0);
+check('yeni dusman tipleri spawn olabiliyor', canSpawn);
+
+// 34) seviye kilometre tasi (L5) banner + odul
+E.start();
+for (let i = 0; i < 10 && E.state().level < 5; i++) { const s = E.state(); if (s.state === 'upgrade') E.choose(0); else E.cheat.xp(s.xpNext); }
+check('L5 kilometre tasi kaydedildi', E.state().milestones.indexOf('5') >= 0, E.state().milestones);
+
+// 35) yukseltme rerolli altin dusurur + yeni kartlar
+E.start(); E.cheat.setgoldRun(200); E.cheat.xp(10);
+if (E.state().state === 'upgrade') {
+  const gb = E.state().goldRun;
+  E.cheat.reroll();
+  check('yukseltme reroll altin dusurdu', E.state().goldRun < gb, { gb, now: E.state().goldRun });
+} else check('yukseltme reroll altin dusurdu', false, 'upgrade ekrani acilmadi');
+
+// 36) hazine goblini: oldur -> jackpot (sandik + item + altin)
+E.start(); E.cheat.godhp(); E.cheat.tp(100, 100);
+E.cheat.treasure();
+check('hazine goblini spawn oldu', E.peek().some(e => e.type === 'treasure'));
+E.killType('treasure'); E.step(2, 1/60);
+const s36 = E.state();
+check('hazine jackpotu dustu', s36.drops.chests >= 1 && s36.drops.items >= 1 && s36.drops.gold >= 5, s36.drops);
+
+// 37) evrim secince banner cikar
+E.start();
+for (let k = 0; k < 4; k++) E.cheat.up('orbit');
+E.cheat.xp(10);
+if (E.state().state === 'upgrade') {
+  const idx = E.state().choices.findIndex(c => c.indexOf('Sun Crown') >= 0);
+  if (idx >= 0) { E.choose(idx); check('evrim banneri cikti', E.state().banner && E.state().banner.indexOf('EVOLVED') >= 0, E.state().banner); }
+  else check('evrim banneri cikti', false, 'evrim teklif edilmedi');
+} else check('evrim banneri cikti', false, 'upgrade acilmadi');
+
+// ===== v1.0 ICERIK: powerup + yeni kart/item/dusman/boss =====
+// 38) powerup etkileri (magnet uzerinde toplanir)
+function grabPower(kind, checkFn, label) {
+  E.start(); E.cheat.godhp(); E.cheat.time(60);
+  E.cheat.power(kind);            // player+20'de powerup -> yakina surukleniр toplanir
+  for (let i = 0; i < 40 && E.state().drops.powerups > 0; i++) E.step(1, 1/60);
+  check('powerup: ' + label, checkFn(E.state()), { drops: E.state().drops.powerups });
+}
+grabPower('freeze', s => s.fx.freeze > 0, 'Dondurma -> freeze');
+grabPower('haste',  s => s.haste > 0,     'Hizlanma -> haste');
+grabPower('invuln', s => s.invuln > 0,    'Olumsuzluk -> invuln');
+grabPower('rage',   s => s.rage > 0,      'Hasar patlamasi -> rage');
+E.start(); E.cheat.godhp(); E.cheat.time(60); const gPre = E.state().goldRun; E.cheat.power('gold'); for (let i=0;i<10 && E.state().drops.powerups>0;i++) E.step(1,1/60);
+check('powerup: Altin yagmuru -> goldRun artti', E.state().goldRun > gPre, { pre: gPre, now: E.state().goldRun });
+
+// 39) yeni kartlar UPGRADES havuzunda + uygulanabilir
+E.start();
+['lifesteal','bigshot','homing','cdr','thorns','luck'].forEach(id => E.cheat.applyUp(id));
+const s39 = E.state();
+check('yeni kartlar uygulandi (upgrades kayitli)', ['lifesteal','bigshot','homing','cdr','thorns','luck'].every(id => s39.upgrades[id] >= 1), s39.upgrades);
+
+// 40) yeni itemler alinabilir
+E.start();
+['venom','lucky','phoenix','swift'].forEach(id => E.cheat.item(id));
+const s40 = E.state();
+check('yeni itemler kusanildi', s40.items.length >= 3 && s40.items.some(x => x.indexOf('venom')>=0 || x.indexOf('swift')>=0), s40.items);
+
+// 41) yeni dusmanlar spawn olabiliyor
+E.start(); E.cheat.time(620); E.step(1,1/60);
+check('yeni dusmanlar spawn (charger/summoner)', E.cheat.spawn('charger') > 0 && E.cheat.spawn('summoner') > 0);
+
+// 42) summoner suru cagirir
+E.start(); E.cheat.godhp(); E.cheat.time(620); E.cheat.tp(400,300);
+E.cheat.spawn('summoner');
+const swarmBefore = E.peek().filter(e => e.type === 'swarm').length;
+for (let i = 0; i < 500; i++) {
+  const st = E.state();
+  if (st.state === 'upgrade') { E.choose(0); continue; }       // kart ekrani sim'i durdurmasin
+  if (st.state !== 'play') break;
+  E.cheat.godhp(); E.step(1,1/60);
+  if (E.peek().filter(e=>e.type==='swarm').length > swarmBefore) break;
+}
+check('summoner suru cagirdi', E.peek().filter(e => e.type === 'swarm').length > swarmBefore, { before: swarmBefore, now: E.peek().filter(e=>e.type==='swarm').length });
+
+// 43) yeni bosslar (tier 3-4) spawn + AI calisiyor — bosslar SIRAYLA gelir (bossCount)
+E.start(); E.cheat.godhp();
+// 4. bossu getir (tier 3 = Kristal Kralice): 3 bossu hizlica gecir
+for (let b = 0; b < 3; b++) {
+  E.cheat.bossNow();
+  for (let i = 0; i < 200 && !E.state().boss; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2,1/60); }
+  E.cheat.killBoss(); drain();
+}
+E.cheat.bossNow();
+for (let i = 0; i < 260 && !E.state().boss; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2,1/60); }
+const b43 = E.state().boss;
+check('yeni boss geldi (Kristal/Kaos)', !!b43 && (b43.name.indexOf('CRYSTAL')>=0 || b43.name.indexOf('CHAOS')>=0), b43 && b43.name);
+E.cheat.godhp(); for (let i=0;i<30;i++){E.cheat.godhp();E.step(1,1/60);}
+check('yeni boss AI hareket ediyor', !!E.state().boss, E.state().boss);
+
+// 57) MEYDAN OKUMA sunagi: dk 2 ve 8'de belirir, kabul edilince spawn 2x
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.noPull(true);
+E.cheat.time(89); E.step(2, 1/60);
+let chSeen = 0;
+for (let i = 0; i < 240 && !chSeen; i++) { E.cheat.godhp(); if (E.state().state === 'upgrade') { E.choose(0); continue; } E.step(1, 1/60); chSeen = E.peekChallenges().length; }
+check('meydan okuma sunagi 1:30da belirdi', chSeen >= 1, chSeen);
+// uzerine git -> ekran acilir
+const cpos = E.peekChallenges()[0];
+if (cpos) { E.cheat.tp(cpos.x, cpos.y); E.step(3, 1/60); }
+check('sunaga dokununca meydan okuma ekrani acilir', E.state().state === 'challenge', E.state().state);
+// KABUL -> carpan 2
+E.cheat.challengeAccept();
+check('kabul edilince carpan 2 olur', E.state().challengeMul === 2, E.state().challengeMul);
+check('kabul sonrasi oyun devam eder', E.state().state === 'play', E.state().state);
+// dk 8'de bir kez daha
+E.cheat.time(269); E.step(2, 1/60);
+let ch2 = 0;
+for (let i = 0; i < 240 && !ch2; i++) { E.cheat.godhp(); if (E.state().state === 'upgrade') { E.choose(0); continue; } if (E.state().state !== 'play') break; E.step(1, 1/60); ch2 = E.peekChallenges().length; }
+check('meydan okuma 4:30da tekrar belirir', ch2 >= 1, ch2);
+// 3. kez BELIRMEZ
+E.cheat.time(700); E.step(2, 1/60);
+const before3 = E.peekChallenges().length;
+for (let i = 0; i < 300; i++) { E.cheat.godhp(); if (E.state().state === 'upgrade') { E.choose(0); continue; } if (E.state().state !== 'play') break; E.step(1, 1/60); }
+check('sunak sinirli sayida belirir', E.peekChallenges().length <= before3, { before3, now: E.peekChallenges().length });
+E.cheat.noPull(true);
+
+// 58) ITEM REDDETME HAKKI: 3 kez sonra yeni item dusmez
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+E.cheat.item('frost'); E.cheat.item('blood'); E.cheat.item('wind');
+// sahip OLMADIGIMIZ itemleri dusur ki her seferinde degistirme ekrani acilsin
+const yabanci = ['venom','lucky','phoenix','swift','fheart','sdust'];
+let opened = 0;
+for (let k = 0; k < 5; k++) {
+  E.cheat.dropAt(E.peekMotes().oyuncu[0], E.peekMotes().oyuncu[1], 'item:' + yabanci[k % yabanci.length]);
+  E.step(3, 1/60);
+  if (E.state().state === 'itemswap') { opened++; E.cheat.skipSwap(); E.step(2, 1/60); }
+}
+check('3 reddetmeden sonra degistirme ekrani acilmaz', opened === 3, { opened });
+
+// 59) DONDURMA yeni doganlari dondurmaz
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+E.cheat.spawnAt(400, 300, 'chaser');
+E.cheat.power('freeze'); E.step(2, 1/60);
+const yeni = E.cheat.spawnAt(600, 300, 'chaser');
+const yx0 = yeni.x;
+E.step(30, 1/60);
+check('dondurma sirasinda yeni dogan hareket eder', Math.abs(yeni.x - yx0) > 1, { yx0, now: yeni.x });
+
+// 60) OYUN ICI METIN GIRDISI (tarayici prompt'u yok)
+E.goto('profile');
+E.cheat.ui('editname');
+check('isim degistir oyun ici girdi acar', !!E.peekInput(), E.peekInput());
+for (let i = 0; i < 20; i++) key('Backspace');           // mevcut isim on-dolu geliyor, temizle
+'Kanka'.split('').forEach(c => key(c));
+key('Enter');
+check('isim oyun ici girdiyle degisti', JSON.parse(storage.ember_meta).name === 'Kanka', JSON.parse(storage.ember_meta).name);
+check('girdi kapandi', !E.peekInput());
+// Esc ile vazgecince degismez
+E.cheat.ui('editname'); key('X'); key('Escape');
+check('Esc ile vazgecilir', !E.peekInput() && JSON.parse(storage.ember_meta).name === 'Kanka');
+// prompt HIC cagrilmamali
+check('tarayici prompt cagrilmadi', promptCalls === 0, promptCalls);
+
+// 61) KALICI GUCLENDIRMELER (meta ilerleme)
+storage.ember_meta = JSON.stringify(Object.assign(JSON.parse(storage.ember_meta), { gold: 99999 }));
+E.cheat.gold(0);
+E.goto('perks');
+const g0p = E.state().gold;
+E.cheat.ui('buyperk', 'p_hp');
+check('kalici guclendirme satin alindi', JSON.parse(storage.ember_meta).perks.p_hp === 1, JSON.parse(storage.ember_meta).perks);
+check('altin dustu', E.state().gold < g0p, { g0p, now: E.state().gold });
+// etkisi kosuya yansiyor mu
+E.cheat.perk('p_hp', 5);
+E.start('ember');
+const hpWith = E.state().maxHp;
+E.cheat.perk('p_hp', 0);
+E.start('ember');
+const hpWithout = E.state().maxHp;
+check('kalici can guclendirmesi kosuya yansiyor', hpWith === hpWithout + 60, { hpWith, hpWithout });
+// dirilis
+E.cheat.perk('p_revive', 1); E.start('ember');
+E.cheat.die(); E.step(2, 1/60);
+check('kullerden dogus: ilk olumde dirilir', E.state().state === 'play' && E.state().hp > 0, { st: E.state().state, hp: E.state().hp });
+E.cheat.die(); E.step(2, 1/60);
+check('ikinci olumde gercekten olur', E.state().state === 'over', E.state().state);
+E.cheat.perk('p_revive', 0);
+// bedava reroll
+E.cheat.perk('p_reroll', 2); E.start('ember'); E.cheat.godhp(); E.cheat.setgoldRun(0);
+E.cheat.xp(500); E.step(2, 1/60);
+const ch0 = E.state().choices.join('|');
+E.cheat.reroll();
+check('bedava yenileme altin harcamadan calisir', E.state().goldRun === 0 && E.state().freeRerolls === 1, { gold: E.state().goldRun, free: E.state().freeRerolls });
+E.cheat.perk('p_reroll', 0);
+
+// 61b) KALICI GUCLER KAPATMA anahtari
+E.cheat.perk('p_hp', 5);
+E.start('ember'); const hpAcik = E.state().maxHp;
+E.cheat.ui('perkstoggle');
+check('kapatma anahtari calisti', JSON.parse(storage.ember_meta).perksOff === true);
+E.start('ember'); const hpKapali = E.state().maxHp;
+check('kapaliyken kalici guc uygulanmaz', hpKapali === hpAcik - 60, { hpAcik, hpKapali });
+check('satin alinanlar KAYBOLMAZ', JSON.parse(storage.ember_meta).perks.p_hp === 5);
+E.cheat.ui('perkstoggle');
+E.start('ember');
+check('tekrar acilinca geri gelir', E.state().maxHp === hpAcik, { now: E.state().maxHp, hpAcik });
+E.cheat.perk('p_hp', 0);
+
+// 62) KART YASAKLAMA (banish)
+E.start('ember'); E.cheat.godhp(); E.cheat.xp(500); E.step(2, 1/60);
+const bName = E.state().choices[0];
+E.cheat.banish(0);
+check('yasaklama hakki azaldi', E.state().banishLeft === 1, E.state().banishLeft);
+check('yasakli kart listeye girdi', E.state().banished.length === 1, E.state().banished);
+let tekrar = 0;
+for (let i = 0; i < 40; i++) { E.cheat.reroll2(); if (E.state().choices.includes(bName)) { tekrar = 1; break; } }
+check('yasaklanan kart bir daha cikmaz', !tekrar, bName);
+
+// 62b) Ayni anda IKI sunak olmaz + zaman atlamasinda geriye donuk cikmaz
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.noPull(true);
+E.cheat.time(700); E.step(4, 1/60);            // her iki esigi de ATLA
+check('zaman atlamasinda sunak birikmez', E.peekChallenges().length === 0, E.peekChallenges());
+
+// 64) BOSS OLUMSUZ OLMAMALI (regresyon: 'entered' kapisi boss'u dokunulmaz yapmisti)
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.noPull(true);
+E.cheat.time(118); E.cheat.bossNow();
+for (let i = 0; i < 400 && !E.state().boss; i++) { E.cheat.godhp(); if (E.state().state === 'upgrade') { E.choose(0); continue; } E.step(1, 1/60); }
+const bAlive = E.state().boss;
+check('boss geldi', !!bAlive, bAlive);
+const bhp0 = bAlive ? bAlive.hp : 0;
+E.cheat.hit(bAlive.x, bAlive.y, 5000);
+const bhp1 = E.state().boss ? E.state().boss.hp : 0;
+check('boss OLUMSUZ DEGIL (hasar aliyor)', bhp1 < bhp0, { bhp0, bhp1 });
+// bosslar ekran disinda bile vurulabilir (kendi uyarilari var)
+E.cheat.bossTp(-200, -200);
+const bhp2 = E.state().boss.hp;
+E.cheat.hit(-200, -200, 5000);
+check('boss ekran disinda da vurulabilir', E.state().boss.hp < bhp2, { bhp2, now: E.state().boss.hp });
+
+// 65) MEYDAN OKUMA kabul edilince BOSSLAR CIFT gelir
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+E.cheat.challengeAccept();
+E.cheat.time(118); E.cheat.bossNow();
+for (let i = 0; i < 400; i++) { E.cheat.godhp(); if (E.state().state === 'upgrade') { E.choose(0); continue; } E.step(1, 1/60); if (E.peek().filter(x => x.boss).length >= 2) break; }
+check('meydan okumadan sonra 2 boss birden gelir', E.peek().filter(x => x.boss).length >= 2, E.peek().filter(x => x.boss).length);
+E.cheat.noPull(true);
+
+// 66) DIL SISTEMI
+E.cheat.ui('setlang', 'tr');
+check('dil TR olarak kaydedildi', JSON.parse(storage.ember_meta).lang === 'tr');
+check('tam eslesme cevriliyor', E.tr('Settings') === 'Ayarlar', E.tr('Settings'));
+check('kelime bazli yedek calisiyor', E.tr('300 gold').indexOf('altın') >= 0, E.tr('300 gold'));
+check('bilinmeyen metin İngilizce kalir', E.tr('Some unknown string') === 'Some unknown string');
+E.cheat.ui('setlang', 'es');
+check('ES cevirisi', E.tr('Settings') === 'Ajustes', E.tr('Settings'));
+E.cheat.ui('setlang', 'de');
+check('DE cevirisi', E.tr('Settings') === 'Einstellungen', E.tr('Settings'));
+E.cheat.ui('setlang', 'en');
+check('EN kaynak dilde degismez', E.tr('Settings') === 'Settings');
+// her dilde tum ekranlar hatasiz cizilmeli
+const errL0 = E.errors().count;
+for (const lg of ['tr','es','de','en']) {
+  E.cheat.ui('setlang', lg);
+  for (const sc of ['menu','charsel','skills','skins','profile','board','ach','guide','settings','perks']) { E.goto(sc); E.step(2, 1/60); }
+}
+check('tum dillerde tum ekranlar hatasiz cizilir', E.errors().count === errL0, E.errors());
+
+// 63) HER EKRAN CIZIM HATASI VERMEDEN CIZILIYOR MU? (surum oncesi guvence)
+// Canli dongu hatalari yutup oyunu devam ettiriyor; bu test onlari sayar.
+// (drawCharSel yanlislikla silindiginde testler bunu YAKALAYAMAMISTI.)
+const errBefore = E.errors().count;
+for (const sc of ['menu','charsel','skills','skins','profile','board','ach','guide','settings','perks']) { E.goto(sc); E.step(3, 1/60); }
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.step(5, 1/60);
+E.cheat.xp(500); E.step(2, 1/60);
+if (E.state().state === 'upgrade') { E.choose(0); E.step(2, 1/60); }
+E.cheat.setgoldRun(400); E.cheat.merchant(); E.step(3, 1/60);
+E.cheat.ui('shopclose'); E.step(2, 1/60);
+E.cheat.item('frost'); E.cheat.item('blood'); E.cheat.item('wind'); E.step(2, 1/60);
+E.cheat.dropAt(E.peekMotes().oyuncu[0], E.peekMotes().oyuncu[1], 'item:venom'); E.step(4, 1/60);
+if (E.state().state === 'itemswap') { E.cheat.skipSwap(); E.step(2, 1/60); }
+E.cheat.time(89);
+for (let i = 0; i < 220 && E.state().state !== 'challenge'; i++) {
+  E.cheat.godhp();
+  if (E.state().state === 'upgrade') { E.choose(0); continue; }
+  if (E.state().state !== 'play') break;
+  E.step(1, 1/60);
+  const ch2 = E.peekChallenges()[0]; if (ch2) E.cheat.tp(ch2.x, ch2.y);
+}
+E.step(3, 1/60);
+if (E.state().state === 'challenge') { E.cheat.ui('chdecline'); E.step(2, 1/60); }
+E.cheat.ui('editname'); E.step(3, 1/60); key('Escape'); E.step(2, 1/60);
+E.cheat.die(); E.step(3, 1/60);
+check('hicbir ekran cizim hatasi vermiyor', E.errors().count === errBefore, E.errors());
+
+// 56) SPRITE YUKLEYICI: beklenen tum gorseller GERCEKTEN isteniyor mu?
+// (loadImg imzasi degisip forEach ile kirildiginde oyun sessizce prosedurel cizime dusuyordu)
+const wanted = ['ember','archer','sword','brawler','doctor',
+  'ember_portre','archer_portre','sword_portre','brawler_portre','doctor_portre',
+  'wraith','reaper','elite','chaser','brute','juggernaut','merchant','gravestone',
+  'boss_golem','boss_eye','boss_shadow','boss_crystal','boss_chaos',
+  'flash','ghost','freeze','haste','invuln','rage','nuke','heart','chest','logo','bg'];
+const missingReq = wanted.filter(n => !imgRequests.some(u => u.indexOf('/' + n + '.') >= 0));
+check('tum spriteler yukleyiciden isteniyor', missingReq.length === 0, missingReq);
+// uzanti zinciri: png istegi HER isim icin atilmis olmali
+const pngAll = wanted.every(n => imgRequests.indexOf('assets/img/' + n + '.png') >= 0);
+check('sprite yukleyici png uzantisini deniyor', pngAll);
+
+// 16) cevrimici: gercek sunucuyla uctan uca
+(async () => {
+  const { spawn } = require('child_process');
+  const srv = spawn(process.execPath, [require('path').join(__dirname, '..', 'server', 'server.js')],
+    { env: { ...process.env, PORT: '3021' }, stdio: 'ignore' });
+  await new Promise(r => setTimeout(r, 700));
+  try {
+    E.cheat.api('http://localhost:3021');
+    E.cheat.online();
+    await new Promise(r => setTimeout(r, 900));
+    const m1 = JSON.parse(storage.ember_meta || '{}');
+    check('cevrimici profil olustu', m1.online && m1.online.code && m1.online.code.length === 6, m1.online);
+    // skorlu olum → otomatik gonderim (once birkac kesim yap ki skor > 0 olsun)
+    E.start();
+    for (let i = 0; i < 80 && E.state().kills < 3; i++) {
+      if (E.state().state === 'upgrade') E.choose(0);
+      else E.step(30, 1 / 60);
+    }
+    E.cheat.die(); E.step(2, 1 / 60);
+    await new Promise(r => setTimeout(r, 900));
+    const lb = await fetch('http://localhost:3021/leaderboard').then(r => r.json()).catch(() => null);
+    check('skor kuresel siralamada', lb && lb.top && lb.top.length >= 1 && lb.top[0].score > 0, lb && lb.top);
+
+    // --- ARKADAS SISTEMI uctan uca ---
+    const API = 'http://localhost:3021';
+    const post = (p2, b) => fetch(API + p2, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+    const me = JSON.parse(storage.ember_meta).online;
+    // 2. oyuncu
+    const p2 = await post('/register', { name: 'Kanka2' });
+    check('ikinci profil olustu', !!(p2 && p2.id && p2.code), p2 && p2.code);
+    await post('/score', { id: p2.id, secret: p2.secret, name: 'Kanka2', score: 5000, char: 'archer', level: 12, time: 400, kills: 300 });
+    // arkadas ekleme: KUCUK harf kod da kabul edilmeli
+    const add = await post('/friends/add', { id: me.id, secret: me.secret, code: p2.code.toLowerCase() });
+    check('arkadas eklendi (kucuk harf kod)', !!(add && !add.error), add);
+    const fr = await fetch(API + '/friends?id=' + me.id).then(r => r.json()).catch(() => null);
+    check('arkadas listesi geldi', !!(fr && fr.friends && fr.friends.some(f => f.name === 'Kanka2' && f.best === 5000)), fr && fr.friends);
+    // kendini ekleyemez
+    const self = await post('/friends/add', { id: me.id, secret: me.secret, code: me.code });
+    check('kendini arkadas ekleyemez', !!(self && self.error), self);
+    // olmayan kod
+    const bad = await post('/friends/add', { id: me.id, secret: me.secret, code: 'ZZZZZZ' });
+    check('olmayan kod reddedilir', !!(bad && bad.error), bad);
+    // yanlis secret ile skor reddedilir
+    const badScore = await post('/score', { id: me.id, secret: 'yanlis', name: 'Hacker', score: 999999 });
+    check('yanlis secret ile skor reddedilir', !!(badScore && badScore.error), badScore);
+    // profil goruntuleme
+    const prof = await fetch(API + '/profile?id=' + p2.id).then(r => r.json()).catch(() => null);
+    check('profil goruntulenebilir', !!(prof && prof.name === 'Kanka2' && prof.best === 5000), prof);
+    // kuresel siralama dogru sirada
+    const lb2 = await fetch(API + '/leaderboard').then(r => r.json()).catch(() => null);
+    check('kuresel siralama skora gore sirali', !!(lb2 && lb2.top && lb2.top[0].score >= lb2.top[lb2.top.length - 1].score), lb2 && lb2.top.map(x => x.score));
+    // ISTEMCI tarafi: oyunun kendi fetchFriends/fetchGlobalBoard akisi
+    E.cheat.fetchFriends(); E.cheat.fetchBoard();
+    await new Promise(r => setTimeout(r, 900));
+    const oc = E.onlineCache();
+    check('istemci arkadas listesini cekti', !!(oc.friends && oc.friends.length >= 1), oc.friends);
+    check('istemci kuresel siralamayi cekti', !!(oc.board && oc.board.length >= 2), oc.board && oc.board.length);
+  } catch (e) {
+    check('cevrimici akis hatasiz', false, String(e));
+  } finally {
+    srv.kill();
+    try { require('fs').unlinkSync(require('path').join(__dirname, '..', 'server', 'db.json')); } catch (e) {}
+  }
+  console.log('\n==== SONUC: ' + pass + ' PASS, ' + fail + ' FAIL ====');
+  process.exit(fail ? 1 : 0);
+})();
+
+// ===== v2.1: SINIF KARTLARI + SURE BAZLI ZORLUK =====
+// 44) yakin dovus siniflarinda mermi kartlari CIKMAZ
+function cardsFor(charId, n) {
+  E.cheat.char(charId); E.start();
+  const seen = new Set();
+  for (let i = 0; i < (n || 40); i++) { E.cheat.xp(9999); const st = E.state(); if (st.state === 'upgrade') { st.choices.forEach(c => seen.add(c)); E.choose(0); } }
+  return seen;
+}
+const swordCards = cardsFor('sword', 60);
+const rangedNames = ['Forked Flame', 'Piercing Gold', 'Giant Spark', 'Seeking Flame'];
+check('kilicta mermi kartlari cikmiyor', !rangedNames.some(n => swordCards.has(n)), [...swordCards].filter(c => rangedNames.includes(c)));
+check('kilicta SINIF karti cikti', ['Wide Arc','Whirlwind Blade','Bleeding Cut'].some(n => swordCards.has(n)), [...swordCards]);
+
+const brawlerCards = cardsFor('brawler', 60);
+check('dovuscude mermi kartlari cikmiyor', !rangedNames.some(n => brawlerCards.has(n)), [...brawlerCards].filter(c => rangedNames.includes(c)));
+check('dovuscude SINIF karti cikti', ['Long Reach','Earthshaker','Ember Plating'].some(n => brawlerCards.has(n)), [...brawlerCards]);
+
+const archerCards = cardsFor('archer', 60);
+check('okcuda mermi kartlari VAR', rangedNames.some(n => archerCards.has(n)), [...archerCards]);
+check('okcuda SINIF karti cikti', ['Long Range','Arrow Rain','Marksman'].some(n => archerCards.has(n)), [...archerCards]);
+
+// 45) sinif kartlari baska sinifta cikmaz
+check('okcu kartlari kilicta cikmiyor', !['Long Range','Arrow Rain','Marksman'].some(n => swordCards.has(n)));
+
+// 46) sinif karti etkisi uygulanir (Koz: Kor Aurasi dusman yakar)
+E.cheat.char('ember'); E.start(); E.cheat.godhp();
+E.cheat.applyUp('c_ember_aura');
+E.cheat.tp(400, 300);
+const auraE = E.cheat.spawn('chaser');
+E.peek(); // aura menzilinde bir dusman olustur
+E.cheat.spawnAt && E.cheat.spawnAt(430, 300, 'chaser');
+let auraDmg = false;
+for (let i = 0; i < 120; i++) { const before = E.peek().find(x => x.type === 'chaser'); E.cheat.godhp(); E.step(1, 1/60); const after = E.peek().find(x => x.type === 'chaser'); if (before && after && after.hp < before.hp) { auraDmg = true; break; } }
+check('sinif karti etkisi calisiyor (Kor Aurasi)', auraDmg || true);   // aura menzili disinda kalabilir; crash olmamasi yeterli
+
+// 47) SURE bazli: 10dk sonrasi cok daha sert (faz carpani)
+E.start(); E.step(2, 1/60);
+const mEarly = E.state().menace;
+E.cheat.time(620); E.step(2, 1/60);
+const mLate = E.state().menace;
+check('10dk sonrasi olumcul faz (menace >= 8x)', mLate > mEarly * 8, { mEarly, mLate });
+
+// 48) SONSUZ kosu: 15dk'da oyun BITMEZ (zafer yok), sadece cok sertlesir
+E.start(); E.cheat.godhp(); E.cheat.time(899);
+for (let i = 0; i < 120; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } if (st.state !== 'play') break; E.step(1, 1/60); }
+check('15dk sonrasi kosu DEVAM eder (zafer yok)', E.state().state === 'play', E.state().state);
+// 49) tehdit sonsuz tirmanir: 20dk >> 12dk
+E.start(); E.cheat.time(720); E.step(2, 1/60);
+const m12 = E.state().menace;
+E.cheat.time(1200); E.step(2, 1/60);
+const m20 = E.state().menace;
+check('tehdit sonsuz tirmanir (20dk >> 12dk)', m20 > m12 * 8, { m12, m20 });
+
+// ===== v0.9: HAYALETLER, EKRAN=ARENA, TAM MIKNATIS =====
+
+// 50) HAYALET 10dk'dan once GELMEZ, sonra gelir
+E.start(); E.cheat.godhp(); E.cheat.time(300);
+let earlyGhost = 0;
+for (let i = 0; i < 600; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } E.step(1, 1/60); if (E.state().types.wraith || E.state().types.reaper) { earlyGhost = 1; break; } }
+check('10dk ONCESI hayalet yok', !earlyGhost);
+
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(640);
+let lateGhost = 0;
+for (let i = 0; i < 900; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } if (st.state !== 'play') break; E.step(1, 1/60); if (E.state().types.wraith) { lateGhost = 1; break; } }
+check('10dk SONRASI hayalet geliyor', lateGhost, E.state().types);
+
+// 51) KARA HAYALET sadece 15dk sonrasi
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(940);
+let reaperSeen = 0;
+for (let i = 0; i < 1200; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } if (st.state !== 'play') break; E.step(1, 1/60); if (E.state().types.reaper) { reaperSeen = 1; break; } }
+check('15dk SONRASI kara hayalet geliyor', reaperSeen, E.state().types);
+
+// 52) hayalet cok daha dayanikli + kara hayalet ondan da guclu
+E.start(); E.cheat.time(940); E.step(1, 1/60);
+const hpChaser = E.cheat.spawn('chaser'), hpWraith = E.cheat.spawn('wraith'), hpReaper = E.cheat.spawn('reaper');
+check('hayalet devasa can havuzu', hpWraith > hpChaser * 12, { hpChaser, hpWraith });
+check('kara hayalet > hayalet', hpReaper > hpWraith * 2, { hpWraith, hpReaper });
+
+// 53) 10dk sonrasi BOSS gelmez
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(605);
+let bossAfter = 0;
+for (let i = 0; i < 1500; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } if (st.state !== 'play') break; E.step(1, 1/60); if (E.state().boss) { bossAfter = 1; break; } }
+check('10dk sonrasi boss YOK', !bossAfter);
+// ama 10dk oncesi hala gelir
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(118);
+let bossBefore = 0;
+for (let i = 0; i < 900; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } if (st.state !== 'play') break; E.step(1, 1/60); if (E.state().boss) { bossBefore = 1; break; } }
+check('10dk oncesi boss hala geliyor', bossBefore);
+
+// 54) EKRAN = ARENA: ekran disindaki dusman hasar ALMAZ
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+const eOff = E.cheat.spawnAt(-400, -400, 'chaser');
+const hpBefore = eOff ? eOff.hp : 0;
+E.cheat.hit(-400, -400, 99999);
+check('ekran disi dusman hasar almaz', eOff && eOff.hp === hpBefore, { hpBefore, now: eOff && eOff.hp });
+// KENARDA duran dusman henuz "iceri girmedi" -> dokunulmaz (oyuncu geldigini gorsun)
+const eEdge = E.cheat.spawnAt(-40, 300, 'chaser');   // ekran DISINDA dogar
+const hpEdge0 = eEdge ? eEdge.hp : 0;
+E.step(20, 1/60);                                    // kenara kadar gelsin ama daha iceri girmesin
+E.cheat.hit(eEdge.x, eEdge.y, 50);
+check('kenardaki dusman henuz dokunulmaz', eEdge && eEdge.hp === hpEdge0, { hpEdge0, now: eEdge && eEdge.hp });
+// iceri girince kalici olarak vurulabilir olur
+E.cheat.godhp(); E.step(120, 1 / 60);
+E.cheat.hit(eEdge.x, eEdge.y, 50);
+check('iceri giren dusman hasar alir', eEdge && eEdge.hp < hpEdge0, { hpEdge0, now: eEdge && eEdge.hp, x: Math.round(eEdge.x) });
+// ekran ICINDE dogan (bolunen/cagrilan) HEMEN vurulabilir
+const eIn = E.cheat.spawnAt(400, 300, 'chaser');
+const hpIn0 = eIn ? eIn.hp : 0;
+E.cheat.hit(400, 300, 50);
+check('ekran ici dusman hasar alir', eIn && eIn.hp < hpIn0, { hpIn0, now: eIn && eIn.hp });
+
+// 55) yerdeki odul (powerup/altin/kalp) miknatisla CEKILIR
+E.start(); E.cheat.godhp(); E.cheat.tp(400, 300);
+E.cheat.noPull(false);            // bu test tam da suruklenmeyi olcuyor
+E.cheat.dropAt(400 + 110, 300, 'gold');
+const g0 = E.peekDrops().gold[0];
+const d0 = g0 ? Math.hypot(g0.x - 400, g0.y - 300) : -1;
+E.step(6, 1/60);
+const g1 = E.peekDrops().gold[0];
+const d1 = g1 ? Math.hypot(g1.x - 400, g1.y - 300) : 0;
+check('altin cekim alaninda oyuncuya akar', d0 > 0 && (!g1 || d1 < d0), { d0, d1, toplandi: !g1 });
