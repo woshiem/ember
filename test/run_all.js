@@ -9,7 +9,10 @@ const jobs = [
   ['harness.js', []],
   ['lang_audit.js', ['tr']],
   ['lang_audit.js', ['es']],
-  ['lang_audit.js', ['de']]
+  ['lang_audit.js', ['de']],
+  // Bug avcisi: uzun kosu + rastgele girdi, her karede degismez kontrolu.
+  ['fuzz.js', ['12', '12345']],
+  ['fuzz.js', ['12', '424242']]
 ];
 
 let fail = 0;
@@ -21,7 +24,8 @@ for (const [file, args] of jobs) {
     process.stdout.write(out);
     // DIKKAT: ozet satiri "185 PASS, 0 FAIL" da FAIL kelimesini iceriyor —
     // sadece satir BASINDAKI "FAIL " isaretlerini say.
-    const kotu = /^FAIL\s/m.test(out) || /,\s*[1-9]\d*\s+FAIL/.test(out) || /CEVRILMEYEN\s*:\s*[1-9]/.test(out);
+    const kotu = /^FAIL\s/m.test(out) || /,\s*[1-9]\d*\s+FAIL/.test(out) ||
+      /CEVRILMEYEN\s*:\s*[1-9]/.test(out) || /^SORUN\(/m.test(out);
     if (kotu) fail++;
   } catch (e) {
     process.stdout.write((e.stdout || '') + (e.stderr || ''));

@@ -1,0 +1,89 @@
+// BUG AVCISI: uzun kosular + rastgele girdi. Her karede degismezleri kontrol eder.
+// Amac: "oyun bozuldu / takildi" turu hatalari otomatik yakalamak.
+//   node test/fuzz.js [dakika] [tohum]
+const fs = require('fs');
+global.devicePixelRatio = 1; global.innerWidth = 1280; global.innerHeight = 720;
+global.requestAnimationFrame = () => 0;
+if (typeof performance === 'undefined') global.performance = { now: () => Date.now() };
+const storage = {};
+global.localStorage = { getItem: k => (k in storage ? storage[k] : null), setItem: (k, v) => { storage[k] = String(v); }, removeItem: k => { delete storage[k]; } };
+function makeCtx(c) { return new Proxy({}, { get(t, p) { if (p === 'measureText') return () => ({ width: 10 }); if (p === 'createRadialGradient' || p === 'createLinearGradient') return () => ({ addColorStop() {} }); if (p === 'canvas') return c; if (p in t) return t[p]; return () => {}; }, set(t, p, v) { t[p] = v; return true; } }); }
+function makeCanvas() { const c = { width: 300, height: 150, style: {}, addEventListener() {}, toDataURL: () => 'data:,' }; c.getContext = () => makeCtx(c); return c; }
+const gc = makeCanvas(); const wl = {};
+global.addEventListener = (t, f) => { (wl[t] = wl[t] || []).push(f); };
+global.removeEventListener = () => {};
+global.dispatchEvent = ev => { (wl[ev.type] || []).forEach(f => f(ev)); return true; };
+global.Event = class { constructor(t) { this.type = t; } preventDefault() {} };
+global.KeyboardEvent = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } preventDefault() {} };
+global.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; } resume() {} createOscillator() { return { type: '', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start() {}, stop() {}, set onended(f) {} }; } createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } createDynamicsCompressor() { return { threshold: { setValueAtTime() {} }, knee: { setValueAtTime() {} }, ratio: { setValueAtTime() {} }, attack: { setValueAtTime() {} }, release: { setValueAtTime() {} }, connect() {} }; } };
+global.document = { getElementById: () => gc, createElement: () => makeCanvas(), fonts: { load() {}, check() { return true; }, ready: Promise.resolve(), forEach() {} }, styleSheets: [], addEventListener() {}, hidden: false };
+global.Image = class { set src(v) {} };
+global.window = globalThis;
+try { require('../assets/lang.js'); } catch (e) {}
+eval(fs.readFileSync(__dirname + '/../main.js', 'utf8'));
+const E = global.__ember;
+
+const MIN = +(process.argv[2] || 25);
+let seed = +(process.argv[3] || 12345);
+const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+
+const CHARS = ['ember', 'archer', 'sword', 'brawler', 'doctor'];
+const LANGS = ['en', 'tr', 'es', 'de'];
+const sorunlar = [];
+const bildir = (msg, ek) => { if (sorunlar.length < 40) sorunlar.push(msg + (ek !== undefined ? '  ' + JSON.stringify(ek) : '')); };
+
+E.lang(LANGS[Math.floor(rnd() * LANGS.length)]);
+E.cheat.char(CHARS[Math.floor(rnd() * CHARS.length)]);
+E.start();
+E.cheat.godhp();
+
+const FR = 60 * 60 * MIN;
+let ayniDurum = 0, sonDurum = '', sonZaman = -1, takiliKare = 0;
+
+for (let f = 0; f < FR; f++) {
+  const st = E.state();
+
+  // ---- degismezler
+  if (!(st.hp >= 0)) bildir('hp NaN/negatif', st.hp);
+  if (!(st.time >= 0) || !isFinite(st.time)) bildir('time bozuk', st.time);
+  if (!isFinite(st.score) || st.score < 0) bildir('score bozuk', st.score);
+  if (st.enemies > 400) bildir('dusman tavani asildi', st.enemies);
+  if (st.state === 'upgrade' && (!st.choices || st.choices.length === 0)) bildir('kart ekrani BOS acildi @' + st.time.toFixed(0));
+  if (E.errors().count > 0) { bildir('CIZIM/SIM HATASI: ' + E.errors().last + ' @' + st.time.toFixed(0)); break; }
+
+  // ---- "oyun ilerlemiyor mu?" kontrolu
+  if (st.state === sonDurum && Math.abs(st.time - sonZaman) < 1e-9) takiliKare++; else takiliKare = 0;
+  if (takiliKare > 60 * 12 && st.state !== 'over') { bildir('12 sn boyunca ZAMAN ILERLEMEDI, durum=' + st.state); break; }
+  sonDurum = st.state; sonZaman = st.time;
+
+  // ---- modallari kapat (oyuncu gibi davran)
+  if (st.state === 'upgrade') { E.choose(Math.floor(rnd() * 3)); continue; }
+  if (st.state === 'itemswap') { rnd() < 0.5 ? E.cheat.skipSwap() : E.cheat.ui('swap', 0); continue; }
+  if (st.state === 'challenge') { rnd() < 0.6 ? E.cheat.ui('chaccept') : E.cheat.ui('chdecline'); continue; }
+  if (st.state === 'shop') { if (rnd() < 0.5) E.cheat.buyShop(Math.floor(rnd() * 4)); else E.cheat.ui('shopclose'); continue; }
+  if (st.state === 'over') { E.start(); E.cheat.godhp(); continue; }
+
+  // ---- rastgele oyuncu eylemleri
+  const r = rnd();
+  if (r < 0.004) E.skill(rnd() < 0.5 ? 0 : 1);
+  else if (r < 0.006) E.cheat.tp(rnd() * 1280, rnd() * 720);
+  else if (r < 0.0065) E.lang(LANGS[Math.floor(rnd() * LANGS.length)]);
+  else if (r < 0.0068) E.cheat.item(['fheart', 'frost', 'blood', 'wind', 'shell', 'sdust', 'venom', 'lucky', 'phoenix', 'swift'][Math.floor(rnd() * 10)]);
+  else if (r < 0.0070) E.cheat.eliteNow();
+  else if (r < 0.0072) E.cheat.statue();
+  else if (r < 0.0074) E.cheat.bossNow();
+
+  E.cheat.godhp();
+  E.step(1, 1 / 60);
+}
+
+const st = E.state();
+console.log('fuzz bitti  sure=' + st.time.toFixed(0) + 's  durum=' + st.state +
+  '  dusman=' + st.enemies + '  cizim hatasi=' + E.errors().count + '  trCache=' + E.cacheSize());
+if (sorunlar.length) {
+  console.log('SORUN(' + sorunlar.length + '):');
+  for (const p of sorunlar) console.log('  ' + p);
+  process.exitCode = 1;
+} else {
+  console.log('SORUN YOK');
+}

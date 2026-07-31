@@ -1021,11 +1021,28 @@ check('yukseltme kalmayinca kart ekraninda takilmaz', E.state().state === 'play'
 // 72) MAGAZA SIKLIGI: tuccar sahadayken sayac ISLEMEZ, magaza kapaninca kurulur
 E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(false);
 {
-  for (let i = 0; i < 4000 && !E.state().merchants; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(1, 1/60); }
+  for (let i = 0; i < 4000 && !E.state().merchants; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.cheat.killAllBosses(); E.step(1, 1/60); }
   check('tuccar geldi', E.state().merchants >= 1, E.state().merchants);
-  // tuccara DOKUNMADAN uzun sure bekle -> ikinci tuccar gelmemeli
-  for (let i = 0; i < 60 * 120; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(1, 1/60); }
-  check('beklerken ikinci tuccar gelmez', E.state().merchants === 1, E.state().merchants);
+  // Tuccara DOKUNMADAN bekle: ayni anda ASLA birden fazla tuccar olmamali.
+  // (Suresi dolan gider, sonra yenisi gelebilir - o normal.)
+  let enCok = 0;
+  for (let i = 0; i < 60 * 240; i++) {
+    if (E.state().state === 'upgrade') { E.choose(0); continue; }
+    E.cheat.godhp(); E.cheat.killAllBosses(); E.step(1, 1/60);
+    enCok = Math.max(enCok, E.state().merchants);
+  }
+  check('ayni anda birden fazla tuccar olmaz', enCok <= 1, enCok);
+  // Dokunulmayan tuccarin suresi dolar ve sonrasinda YENISI gelebilir
+  // (eskiden figur sonsuza kadar kalip yeni tuccari tamamen engelliyordu).
+  let geldi = 0;
+  for (let i = 0; i < 60 * 240; i++) {
+    if (E.state().state === 'upgrade') { E.choose(0); continue; }
+    E.cheat.godhp(); E.cheat.killAllBosses(); E.step(1, 1/60);
+    if (E.state().merchants > 0) geldi++;
+  }
+  check('sure dolunca yeni tuccar gelebiliyor', geldi > 0, geldi);
+  // yeni bir tuccar sahada olsun ki asagidaki dokunma adimi calissin
+  for (let i = 0; i < 60 * 240 && E.state().merchants === 0; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.cheat.killAllBosses(); E.step(1, 1/60); }
   // SAHADAKI tuccara dokun (yenisini spawn etme; yoksa sahada figur kaliyor ve
   // "yeni tuccar geldi mi?" olcumu yanlis okuyor).
   {
@@ -1054,4 +1071,64 @@ E.cheat.time(1000);
   const sayim = {};
   for (let k = 0; k < 500; k++) { const t = E.cheat.rollType(); sayim[t] = (sayim[t] || 0) + 1; }
   check('15dk sonrasi kara hayalet karisimda', (sayim.reaper || 0) > 80, sayim);
+}
+
+// 74) DUSMAN TAVANI HER SPAWN YOLUNDA gecerli (fuzz 95 tavana ragmen 129 gordu)
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+E.cheat.time(500);
+{
+  // bolunen dusmanlar + elitler + cagirici: hepsi tavani gormek zorunda
+  let enCok = 0;
+  for (let i = 0; i < 60 * 240; i++) {
+    if (E.state().state === 'upgrade') { E.choose(0); continue; }
+    if (E.state().state === 'itemswap') { E.cheat.skipSwap(); continue; }
+    if (E.state().state === 'challenge') { E.cheat.ui('chaccept'); continue; }
+    E.cheat.godhp();
+    // NOT: E.cheat.splitter()/eliteNow() DOGRUDAN spawnEnemy cagiran hata ayiklama
+    // kancalari; tavani bilerek atlarlar. Burada OYUNUN KENDI spawn yollari
+    // olculuyor (meydan okuma kabul edilmis, yani en yogun hal).
+    E.step(1, 1/60);
+    // Tavan SURU icin gecerli. Boss, mezar tasi ve hazine goblini bilerek
+    // muaf: onlar oyun akisinin parcasi, kalabalik degil.
+    const suru = E.peek().filter(e => !e.boss && e.type !== 'statue' && e.type !== 'treasure').length;
+    enCok = Math.max(enCok, suru);
+  }
+  check('suru tavani asilmiyor (<=95)', enCok <= 95, enCok);
+}
+
+// 75) UYARLANABILIR KALITE: kademe yukselince tavan ve parcacik duser
+{
+  const a = E.cheat.perfLevel(0), b = E.cheat.perfLevel(1), c = E.cheat.perfLevel(2);
+  check('kademe tavani dusuruyor', a.cap > b.cap && b.cap > c.cap, { a, b, c });
+  check('kademe parcacigi dusuruyor', a.part > b.part && b.part > c.part, { a, b, c });
+  check('durum kademeyi bildiriyor', E.state().perfLevel === 2, E.state().perfLevel);
+  E.cheat.perfLevel(0);
+  check('kademe geri iniyor', E.state().perfLevel === 0, E.state().perfLevel);
+}
+
+// 76) Kademe kirpmasi SADECE ekran disini alir; boss/heykel/hazine kalir
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(500);
+for (let i = 0; i < 60 * 90; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } if (E.state().state === 'challenge') { E.cheat.ui('chdecline'); continue; } E.cheat.godhp(); E.step(1, 1/60); }
+{
+  E.cheat.statue();
+  E.cheat.bossNow();
+  for (let i = 0; i < 400 && !E.state().boss; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2, 1/60); }
+  const bossOnce = E.cheat.bossCount(), heykelOnce = E.peek().filter(e => e.type === 'statue').length;
+  E.cheat.perfLevel(2);
+  check('kirpma bossu silmez', E.cheat.bossCount() === bossOnce, { once: bossOnce, sonra: E.cheat.bossCount() });
+  check('kirpma heykeli silmez', E.peek().filter(e => e.type === 'statue').length === heykelOnce, heykelOnce);
+  check('kirpma sonrasi oyun saglam', E.state().state === 'play', E.state().state);
+  E.cheat.perfLevel(0);
+}
+
+// 77) TUCCARIN OMRU VAR: dokunulmazsa gider (yoksa kosu boyunca yeni tuccari engelliyordu)
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(false);
+{
+  E.cheat.tp(400, 300); E.cheat.merchant();
+  check('tuccar sahada', E.state().merchants === 1, E.state().merchants);
+  const m = E.peekDrops().merchants[0];
+  check('tuccarin konumu okunabiliyor', !!m, m);
+  for (let i = 0; i < 60 * 90; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.cheat.killAllBosses(); E.step(1, 1/60); if (E.state().merchants === 0) break; }
+  check('dokunulmayan tuccar sonunda gider', E.state().merchants === 0, E.state().merchants);
+  E.cheat.suppressMerchant(true);
 }

@@ -4,7 +4,7 @@
 (() => {
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
-  let W = 0, H = 0, bgGrad = null, neb = null;
+  let W = 0, H = 0, bgGrad = null, neb = null, bgCache = null;
   const DPR = Math.min(2, window.devicePixelRatio || 1);
   const TAU = Math.PI * 2;
 
@@ -50,6 +50,32 @@
   }
   // t anına göre geçerli kare (çok kareliyse döner, değilse tek görsel); yoksa null
   // 2 kare = yumuşak zıplama temposu (5fps), 3+ kare = akıcı döngü (8fps)
+  // ---- SPRITE OLCEK ONBELLEGI --------------------------------------------
+  // Kaynak PNG'ler ~300x320. Oyunda 20-90 px cizilyorlar. Her karede buyuk
+  // goruntuyu kucultmek pahali; bir kez kova boyutuna kucultup saklamak ucuz.
+  const SPR_CACHE = new Map();
+  let SPR_ON = true;                                   // A/B olcumu icin kapatilabilir
+  function spriteFor(im, wantW) {
+    if (!SPR_ON || !im || !im.width || !(wantW > 0)) return im;
+    if (im.width <= 96) return im;                     // zaten kucuk
+    // 2'nin kuvveti kova: 32/64/128/256 (kaynagi asma)
+    let b = 32;
+    while (b < wantW && b < im.width) b *= 2;
+    if (b >= im.width) return im;
+    // NOT: kovaya bir kademe PAY VERME denendi (b*2). Kaynak yine cok buyuk
+    // kaliyor ve her kare ciddi bir kucultme yapiliyordu — kazanci yiyordu.
+    const key = (im.__sid || (im.__sid = ++SPR_CACHE.seq)) + '|' + b;
+    let c = SPR_CACHE.get(key);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = b; c.height = Math.max(1, Math.round(b * im.height / im.width));
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    try { g.drawImage(im, 0, 0, c.width, c.height); } catch (e) { return im; }
+    SPR_CACHE.set(key, c);
+    return c;
+  }
+  SPR_CACHE.seq = 0;
   function curFrame(name, t) {
     const fr = IMGF[name];
     if (fr && fr.length > 1) {
@@ -133,6 +159,7 @@
     bgGrad = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.2, W / 2, H / 2, Math.max(W, H) * 0.75);
     bgGrad.addColorStop(0, 'rgba(5,6,10,0.30)');
     bgGrad.addColorStop(1, 'rgba(2,3,6,0.45)');
+    bgCache = null;                      // olcu degisti: arka plan onbellegi yeniden uretilecek
     // faint nebula, pre-rendered once
     if (W < 2 || H < 2) { neb = null; return; }
     neb = document.createElement('canvas');
@@ -315,7 +342,7 @@
   }
   rollDaily();
 
-  const particleMul = () => meta.settings.particles === 'low' ? 0.5 : meta.settings.particles === 'high' ? 1.6 : 1;
+  const particleMul = () => (meta.settings.particles === 'low' ? 0.5 : meta.settings.particles === 'high' ? 1.6 : 1) * perfPart();
 
   // =====================================================================
   // AUDIO (prosedürel)
@@ -474,6 +501,37 @@
 
   let uiButtons = [], uiSliders = [], activeSlider = null, toasts = [], resetArm = false;
   let mx = -100, my = -100, fpsEMA = 60;
+  // ---- UYARLANABILIR KALITE ------------------------------------------------
+  // 0 = tam kalite, 1 = orta, 2 = hafif. Kare suresi butceyi asarsa kademe
+  // yukselir, uzun sure rahatsa geri iner. Oyuncunun ayari TAVAN gorevi gorur:
+  // 'low' secmisse zaten hafif, biz daha da yukari cikarmayiz.
+  let perfLevel = 0, perfTimer = 0;
+  const perfPart = () => [1, 0.6, 0.32][perfLevel];
+  const perfGlowLow = () => perfLevel >= 2 || meta.settings.glow === 'low';
+  const perfEnemyCap = () => [95, 78, 62][perfLevel];
+  function perfTick(dt) {
+    perfTimer += dt;
+    if (perfTimer < 1) return;
+    perfTimer = 0;
+    if (fpsEMA < 48 && perfLevel < 2) { perfLevel++; trimEnemies(); }
+    else if (fpsEMA > 58 && perfLevel > 0) perfLevel--;
+  }
+  // Kademe yukselince tavan dusuyor ama SAHNEDEKILER kalmaya devam ediyordu:
+  // takilma hemen gecmiyordu. Ekran DISINDAKI en uzak fazlaliklari sessizce
+  // kaldir — dovusun icindeki hicbir dusmana dokunulmaz.
+  function trimEnemies() {
+    const cap = perfEnemyCap();
+    const aday = enemies
+      .map((e, i) => ({ i, e, d: dist2(e.x, e.y, player.x, player.y) }))
+      .filter(o => !o.e.boss && o.e.type !== 'statue' && o.e.type !== 'treasure' && !onScreen(o.e))
+      .sort((a2, b2) => b2.d - a2.d);
+    let fazla = enemies.filter(e => !e.boss).length - cap;
+    for (const o of aday) {
+      if (fazla <= 0) break;
+      const idx = enemies.indexOf(o.e);
+      if (idx >= 0) { enemies.splice(idx, 1); fazla--; }
+    }
+  }
 
   function toast(txt, ok) { toasts.push({ txt, life: 2.2, ok: !!ok }); }
   // OYUN İÇİ METİN GİRDİSİ — tarayıcı prompt()'u kullanmıyoruz (oyunun dışına çıkarıyor,
@@ -1036,6 +1094,9 @@
     if (t > 45 && r < 0.32 + clamp(time * 0.0004, 0, 0.22)) return 'brute';
     return 'chaser';
   }
+  // Performans tavani. TUM spawn yollari buna uymak zorunda (boss haric):
+  // bolunen cocuklar / elit / cagirici ufakliklari eskiden tavani atliyordu.
+  const capDolu = () => enemies.filter(e => !e.boss).length >= perfEnemyCap();
   function spawnEnemy(atX, atY, forceType) {
     const p = atX !== undefined ? { x: atX, y: atY } : edgePos();
     const t = forceType || pickType(), d = difficulty, D = diff || DIFFS.normal;
@@ -1075,6 +1136,7 @@
   }
   // bölünen düşman çocuğu (özellik 7)
   function spawnSplit(px, py, gen) {
+    if (capDolu()) return;                 // cocuklar da tavana tabi
     const D = diff || DIFFS.normal, m = menace();
     const hp = 20 * D.ehp * m;
     const e = { type: 'splitter', x: px, y: py, r: 10, hp, speed: 90 + difficulty, dmg: 8 * D.edmg * (1 + (m - 1) * 0.32),
@@ -1087,6 +1149,7 @@
     { id: 'volatile', name: 'Volatile',color: '#ff7a4a', hp: 0.9 }   // ölünce patlar
   ];
   function spawnElite() {
+    if (capDolu()) { eliteT = 12; return; }   // tavan doluysa biraz sonra tekrar dene
     const D = diff || DIFFS.normal, m = menace();
     const p = edgePos(); let hp = 380 * D.ehp * m;
     const mod = ELITE_MODS[Math.floor(Math.random() * ELITE_MODS.length)];   // elit modifikatörü (özellik 6)
@@ -1983,12 +2046,11 @@
     // Spawn TEMPOSU tamamen süreye bağlı. Boss savaşında sürü ARTIK DURMUYOR —
     // "1v1 düello" kuralı kaldırıldı; boss geldiğinde ortalık daha da kızışıyor.
     {
-      const ENEMY_CAP = 95;                             // performans capi — 130'da geç oyunda kare süresi katlanıyordu
       spawnTimer -= dt;
       // 0dk: 1.0sn arayla → 5dk: 0.45 → 10dk: 0.22 → sonrası faz çarpanıyla hızlanır
       const base = clamp(1.0 - time * 0.0013, 0.18, 1.0);
       const interval = base / (1 + 0.2 * (upLvls.curse || 0)) / Math.min(5, phaseMul() * 0.5 + 0.9) / challengeMul;
-      if (spawnTimer <= 0) { if (enemies.length < ENEMY_CAP) spawnEnemy(); spawnTimer = interval; }
+      if (spawnTimer <= 0) { if (!capDolu()) spawnEnemy(); spawnTimer = interval; }
       eliteT -= dt;
       if (eliteT <= 0) { spawnElite(); eliteT = time > 600 ? 35 : 75; }   // ölümcül fazda elitler sıklaşır
       statueT -= dt;
@@ -1996,7 +2058,7 @@
       hordeT -= dt;                                    // sürü baskını (Megabonk/VS klasiği)
       if (hordeT <= 0) {
         hordeT = 90; hordeCount++;
-        for (let k = 0; k < 14 && enemies.length < ENEMY_CAP; k++) spawnEnemy();
+        for (let k = 0; k < 14 && !capDolu(); k++) spawnEnemy();
         showBanner('HORDE INCOMING!', '#ff8a5a'); addShake(6); SFX.wave();
       }
       // hazine goblini: kaçar, öldürürsen jackpot (Megabonk klasiği)
@@ -2031,12 +2093,19 @@
     if (merchantT <= 0 && merchants.length === 0 && !anyBoss() && bossWarnT <= 0 && !merchSuppressed) {
       merchantT = 999;   // magaza kapanana kadar yeni tuccar yok
       const a = rand(0, TAU), dist = 200;              // oyuncudan sabit mesafede, üstüne değil
-      const p = { x: clamp(player.x + Math.cos(a) * dist, 60, W - 60), y: clamp(player.y + Math.sin(a) * dist, 60, H - 60), ph: 0 };
+      // ttl: meydan okuma sunağı gibi tüccar da sonsuza kadar beklemez.
+      const p = { x: clamp(player.x + Math.cos(a) * dist, 60, W - 60), y: clamp(player.y + Math.sin(a) * dist, 60, H - 60), ph: 0, ttl: 75 };
       merchants.push(p);
       toast('🛒 A merchant has arrived! Walk to them', true); SFX.buy();
     }
     for (let i = merchants.length - 1; i >= 0; i--) {
       const mc = merchants[i]; mc.ph += dt;
+      if (mc.ttl !== undefined) {
+        mc.ttl -= dt;
+        // Süresi dolan tüccar gider ve sayaç yeniden kurulur — yoksa dokunulmayan
+        // bir figür koşunun sonuna kadar yeni tüccarı engelliyordu.
+        if (mc.ttl <= 0) { merchants.splice(i, 1); merchantT = 60; continue; }
+      }
       if (dist2(mc.x, mc.y, player.x, player.y) < (player.r + 22) * (player.r + 22)) {
         merchants.splice(i, 1); openShop();
       }
@@ -2164,9 +2233,10 @@
             if (dp < 320) { e.x -= Math.cos(ang) * sp * dt; e.y -= Math.sin(ang) * sp * dt; }
             else { e.x += Math.cos(ang) * sp * 0.4 * dt; e.y += Math.sin(ang) * sp * 0.4 * dt; }
             e.sumcd -= dt;
-            if (e.sumcd <= 0 && enemies.length < 150) {
+            if (e.sumcd <= 0 && !capDolu()) {
               e.sumcd = 4;
-              for (let k = 0; k < 3; k++) spawnEnemy(e.x + rand(-24, 24), e.y + rand(-24, 24), 'swarm');
+              // tavan HER ufaklik icin ayri kontrol edilir; toplu dongu 2-3 fazla veriyordu
+              for (let k = 0; k < 3 && !capDolu(); k++) spawnEnemy(e.x + rand(-24, 24), e.y + rand(-24, 24), 'swarm');
               addParticles(e.x, e.y, '#c98aff', 10, 160);
             }
           } else if (e.type === 'bomber') {          // hızla dalar, temas edince patlar
@@ -2332,22 +2402,26 @@
   // =====================================================================
   // DRAW — şekiller ve efektler
   // =====================================================================
+  // ---- PARLAMA (glow) ----------------------------------------------------
+  // Kare maliyetinin en buyuk kalemi. OLCULDU (1280x760, 355 cagri, 'lighter'):
+  //   5 katman @2.4r = 0.88 ms | 3 katman @1.9r = 0.55 ms | 2 katman @1.9r = 0.47 ms
+  //   onbellekli doku + drawImage = 1.46 ms  <-- olceklenen drawImage DAHA PAHALI,
+  //   o yuzden doku yolu denendi ve geri alindi.
+  // Kazanc katman sayisini ve dis yariçapi dusurmekten geliyor.
+  // Dis katmanin alfasi hala 0'dan basliyor: halka gibi gorunen sert kenar YOK.
+  const GLOW_OUT = 1.95;                                  // dis yariçap carpani (eskiden 2.4)
   function glow(x, y, r, color, a) {
     a = a === undefined ? 1 : a;
-    if (!(r > 0)) return;            // negatif/NaN yarıçap ctx.arc'ta hata fırlatır → oyun kilitlenir
-    // Soft falloff. It used to be 3 hard-edged discs — on a dark background the outer
-    // disc edge read as a visible RING around characters and enemies. Now the alpha
-    // decays quadratically from the outside in and the outermost layer starts at 0,
-    // so there is no visible edge at all.
+    if (!(r > 0) || a <= 0.004) return;   // negatif/NaN yarıçap ctx.arc'ta hata fırlatır → oyun kilitlenir
+    const R = r * GLOW_OUT;
+    // EKRAN DISI ELEME: kamera sabit, bu kontrol bedava ve yogun sahnede cok is keser
+    if (x + R < 0 || x - R > W || y + R < 0 || y - R > H) return;
     ctx.fillStyle = color;
-    // Layer count adapts to size: the thousands of tiny particle/bullet glows only
-    // need a couple of steps, while big auras (where the hard edge was visible) get
-    // the full smooth falloff. Fixed 6 layers cost ~96ms frames in the stress test.
-    const N = meta.settings.glow === 'low' ? 1 : (r < 4 ? 1 : r < 9 ? 2 : r < 22 ? 3 : 5);
+    const N = perfGlowLow() ? 1 : (r < 4 ? 1 : r < 12 ? 2 : (perfLevel ? 2 : 3));
     for (let i = N; i >= 1; i--) {
-      const f = i / N;                                   // 1 = outermost
+      const f = i / N;                                    // 1 = en dista
       ctx.globalAlpha = a * Math.pow(1 - f, 1.7) * 1.15;
-      ctx.beginPath(); ctx.arc(x, y, r * (0.30 + f * 2.1), 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, r * (0.30 + f * (GLOW_OUT - 0.30)), 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, TAU); ctx.fill();
     ctx.globalAlpha = 1;
@@ -2580,14 +2654,15 @@
       if (facingLeft) ctx.scale(-1, 1);
       ctx.rotate(lean * (facingLeft ? -1 : 1));
       ctx.scale(sx, sy);
-      try { ctx.drawImage(im, -baseW / 2, -baseH / 2, baseW, baseH); } catch (e) {}
+      const psp = spriteFor(im, baseW);
+      try { ctx.drawImage(psp, -baseW / 2, -baseH / 2, baseW, baseH); } catch (e) {}
       // HASAR FLAŞI: ctx.filter YOK — Chrome'da filter her çizimde ayrı katman açıp
       // kareyi 10 kata kadar yavaşlatıyordu (takılma sebebi). Aynı sprite'ı 'lighter'
       // ile üstüne bindirmek hem bedava hem daha temiz parlıyor.
       if (hurt) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = 0.55;
-        try { ctx.drawImage(im, -baseW / 2, -baseH / 2, baseW, baseH); } catch (e) {}
+        try { ctx.drawImage(spriteFor(im, baseW), -baseW / 2, -baseH / 2, baseW, baseH); } catch (e) {}
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -2857,11 +2932,12 @@
     if (flip) ctx.scale(-1, 1);
     ctx.rotate(lean);
     ctx.scale(sq, st);
-    try { ctx.drawImage(im, -bw / 2, -bh / 2, bw, bh); } catch (err) {}
+    const sp = spriteFor(im, bw);
+    try { ctx.drawImage(sp, -bw / 2, -bh / 2, bw, bh); } catch (err) {}
     if (flashing) {                       // ctx.filter yerine 'lighter' bindirme (bkz. drawPlayerShape)
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.6;
-      try { ctx.drawImage(im, -bw / 2, -bh / 2, bw, bh); } catch (err) {}
+      try { ctx.drawImage(sp, -bw / 2, -bh / 2, bw, bh); } catch (err) {}
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -3303,7 +3379,7 @@
     const im = IMG[name];
     if (im) {
       const asp = im.height / im.width, w = r * 2.2, h = w * asp;
-      try { ctx.drawImage(im, x - w / 2, y - h / 2, w, h); return true; } catch (e) {}
+      try { ctx.drawImage(spriteFor(im, w), x - w / 2, y - h / 2, w, h); return true; } catch (e) {}
     }
     if (fallbackColor) { polyPath(x, y, r, 4, menuT * 0.6); ctx.fillStyle = fallbackColor; ctx.fill(); }
     return false;
@@ -3348,17 +3424,36 @@
   // =====================================================================
   // DRAW — ana çizim
   // =====================================================================
+  // Statik arka plan katmani (gradyan + bg.jpg + nebula) TEK dokuda toplanir.
+  // bg.jpg gec yuklenebilir; yuklendiginde onbellek bir kez daha uretilir.
+  let bgCacheHadImg = false;
+  function drawBackdrop() {
+    if (W < 2 || H < 2) return;
+    if (bgCache && bgCacheHadImg === !!IMG.bg) {
+      try { ctx.drawImage(bgCache, 0, 0, W, H); return; } catch (e) { bgCache = null; }
+    }
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(W)); c.height = Math.max(1, Math.round(H));
+    const g = c.getContext('2d');
+    g.fillStyle = bgGrad; g.fillRect(0, 0, W, H);
+    if (IMG.bg) { try { g.globalAlpha = 0.5; g.drawImage(IMG.bg, 0, 0, W, H); g.globalAlpha = 1; } catch (e) {} }
+    if (neb && neb.width > 0 && neb.height > 0) {
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.03;
+      try { g.drawImage(neb, 0, 0); } catch (e) {}
+      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    }
+    bgCache = c; bgCacheHadImg = !!IMG.bg;
+    try { ctx.drawImage(bgCache, 0, 0, W, H); } catch (e) {}
+  }
   function draw() {
     uiButtons = []; uiSliders = [];
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, W, H);
-    if (IMG.bg) { try { ctx.globalAlpha = 0.5; ctx.drawImage(IMG.bg, 0, 0, W, H); ctx.globalAlpha = 1; } catch (e) {} }
+    drawBackdrop();
 
     const sx = rand(-shake, shake), sy = rand(-shake, shake);
     ctx.save(); ctx.translate(sx, sy);
     ctx.globalCompositeOperation = 'lighter';
-    if (neb && neb.width > 0 && neb.height > 0) { ctx.globalAlpha = 0.03; ctx.drawImage(neb, 0, 0); ctx.globalAlpha = 1; }
     for (const a of ash) { ctx.globalAlpha = a.a * (a.far ? 0.6 : 1); ctx.fillStyle = '#8fa3c8'; ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
 
@@ -3461,20 +3556,34 @@
     }
   }
 
+  let SCORCH_TEX = null;
+  function scorchTex() {
+    if (SCORCH_TEX) return SCORCH_TEX;
+    const S = 128, c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    rg.addColorStop(0, 'rgba(12,3,2,0.55)');
+    rg.addColorStop(0.6, 'rgba(40,10,4,0.30)');
+    rg.addColorStop(1, 'rgba(8,3,2,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, S, S);
+    return (SCORCH_TEX = c);
+  }
   function drawWorld() {
     // SCORCHED EARTH — en alt katman: siyah/kızıl yanık izleri, yavaşça solar.
     // İki katman: koyu is (source-over) + kızıl kor parıltısı (additive) → koyu arka planda okunur.
     if (scorch.length) {
       ctx.globalCompositeOperation = 'source-over';
+      // Her kare her iz icin createRadialGradient cagirmak pahaliydi; doku
+      // bir kez uretilip olceklenerek basiliyor.
+      const st = scorchTex();
       for (const s of scorch) {
         const a = clamp(s.life / s.max, 0, 1);
-        const rg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r);
-        rg.addColorStop(0, 'rgba(12,3,2,' + (a * 0.55) + ')');
-        rg.addColorStop(0.6, 'rgba(40,10,4,' + (a * 0.3) + ')');
-        rg.addColorStop(1, 'rgba(8,3,2,0)');
-        ctx.fillStyle = rg;
-        ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r, s.r * 0.6, 0, 0, TAU); ctx.fill();
+        if (a <= 0.01) continue;
+        ctx.globalAlpha = a;
+        ctx.drawImage(st, s.x - s.r, s.y - s.r * 0.6, s.r * 2, s.r * 1.2);
       }
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'lighter';                 // kızıl kor: taze izlerde parlar, solar
       for (const s of scorch) {
         const a = clamp(s.life / s.max, 0, 1);
@@ -3575,9 +3684,19 @@
       ctx.fillText('$', mc.x, mc.y + 11); ctx.textAlign = 'left';
       ctx.globalCompositeOperation = 'lighter';
       glow(mc.x, mc.y - 22 + Math.sin(mc.ph * 4) * 2, 3.5, '#fff3d6', 0.9);
-      // yön oku (oyuncuya göre)
       ctx.globalCompositeOperation = 'source-over';
     }
+    // Kalan süre: tüccar kalıcı değil, ne kadar vaktin kaldığı görünsün.
+    ctx.textAlign = 'center';
+    for (const mc of merchants) {
+      if (mc.ttl === undefined) continue;
+      ctx.fillStyle = mc.ttl < 12 ? '#ff8a5a' : '#ffd27a';
+      ctx.font = '11px ' + HF;
+      ctx.globalAlpha = mc.ttl < 12 ? 0.65 + Math.sin(mc.ph * 10) * 0.35 : 0.8;
+      ctx.fillText(Math.ceil(mc.ttl) + 's', mc.x, mc.y + 40);
+      ctx.globalAlpha = 1;
+    }
+    ctx.textAlign = 'left';
     // İTEM düşüşleri — sprite + isim etiketi (ne düştüğü anlaşılsın)
     for (const d of itemDrops) {
       const def2 = ITEM_DEFS[d.id], c2 = def2.color;
@@ -5160,6 +5279,7 @@
     menuT += dt;
     updateAsh(dt);
     fpsEMA += (1 / Math.max(dt, 1e-4) - fpsEMA) * 0.05;
+    perfTick(dt);
   }
   // DAYANIKLILIK: tek bir çizim/mantık hatası oyunu tamamen kilitlemesin.
   // Hata olursa konsola yazar, o kareyi atlar ve döngü devam eder (donma yerine kurtarma).
@@ -5233,6 +5353,10 @@
       bossCount() { return liveBosses().length; },
       // test: tur dagilimini olc (spawn etmeden)
       rollType() { return pickType(); },
+      // olcum: sprite olcek onbellegini ac/kapa
+      spriteCache(v) { SPR_ON = !!v; },
+      // test: uyarlanabilir kalite kademesini zorla
+      perfLevel(v) { perfLevel = clamp(v | 0, 0, 2); trimEnemies(); return { part: perfPart(), cap: perfEnemyCap() }; },
       // test: belirli tipteki ilk dusmani oldur (ganimet yolu calisir)
       killType(t) { const e = enemies.find(x => x.type === t); if (e) hurtEnemy(e, 1e9, true); return !!e; },
       // test: tum yukseltmeleri maksa cek (kart havuzu bosalinca kilitlenme testi)
@@ -5335,7 +5459,8 @@
         noHit: +noHitT.toFixed(1), noHitTier: noHitTier(), decoys: decoys.length,
         diff: (diff || DIFFS.normal).id, bossesKilled, evos: EVOS.filter(e => upLvls[e.id]).map(e => e.id),
         xpNext, crit: +(player.crit || 0).toFixed(2), runBuffs: Object.assign({}, runBuffs),
-        merchants: merchants.length, shopItems: shopItems.map(s => s.id + (s.sold ? ':sold' : '')),
+        merchants: merchants.length,
+        perfLevel, fps: Math.round(fpsEMA), shopItems: shopItems.map(s => s.id + (s.sold ? ':sold' : '')),
         maxHp: player.maxHp, orbs: player.orbs, dmg: player.damage,
         introduced: Object.keys(introduced), banner: bannerT > 0 ? bannerTxt : null, flash: +flash.toFixed(2),
         menace: +menace().toFixed(2), shakeMax: 7,
