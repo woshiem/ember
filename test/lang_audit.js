@@ -89,7 +89,11 @@ E.cheat.time(88); E.step(60, 1 / 60);
 try { E.cheat.challengeAccept(); } catch (e) {}
 E.cheat.bossNow();
 for (let i = 0; i < 200; i++) { E.step(4, 1 / 60); if (E.state().state === 'upgrade') E.choose(0); E.cheat.godhp(); }
-try { E.cheat.ui('shop'); } catch (e) {}
+// DIKKAT: 'shop' bir uiAction DEGIL — ui('shop') sessizce hicbir sey yapiyordu
+// ve magaza ekrani denetimden tamamen kaciyordu.
+try { E.cheat.setgoldRun(400); E.cheat.shop(); } catch (e) {}
+for (let i = 0; i < 20; i++) E.step(2, 1 / 60);
+try { E.cheat.ui('shopclose'); } catch (e) {}
 for (let i = 0; i < 60; i++) { E.step(4, 1 / 60); if (E.state().state === 'upgrade') E.choose(0); E.cheat.godhp(); }
 E.cheat.time(605);
 for (let i = 0; i < 120; i++) { E.step(6, 1 / 60); if (E.state().state === 'upgrade') E.choose(0); E.cheat.godhp(); }

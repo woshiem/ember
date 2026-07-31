@@ -412,6 +412,7 @@ tr: {
     '1:30, 4:30 ve 7:30’da bir sunak belirir. Kabul edersen tüm düşman sayısı ikiye katlanır — boss’lar İKİŞER gelir. Risk iki katı, ödül de.',
 
   // ── koşu içi HUD
+  'STORE': 'MAĞAZA',
   'TIME SURVIVED': 'DAYANDIĞIN SÜRE', 'HOLD TO ABANDON RUN': 'BIRAKMAK İÇİN BASILI TUT',
   'CHOOSE AN UPGRADE': 'BİR YÜKSELTME SEÇ', 'COMMON': 'YAYGIN', 'RARE': 'NADİR',
   'EPIC': 'EPİK', 'LEGENDARY': 'EFSANE', 'ITEM': 'İTEM',
@@ -771,6 +772,7 @@ es: {
   'An altar appears at 1:30, 4:30 and 7:30. Accept and every enemy count doubles — bosses arrive in PAIRS. Double the risk, double the reward.':
     'Un altar aparece a 1:30, 4:30 y 7:30. Acepta y todos los enemigos se duplican — los jefes llegan en PAREJAS. El doble de riesgo, el doble de recompensa.',
 
+  'STORE': 'TIENDA',
   'TIME SURVIVED': 'TIEMPO SOBREVIVIDO', 'HOLD TO ABANDON RUN': 'MANTÉN PARA ABANDONAR',
   'CHOOSE AN UPGRADE': 'ELIGE UNA MEJORA', 'COMMON': 'COMÚN', 'RARE': 'RARO',
   'EPIC': 'ÉPICO', 'LEGENDARY': 'LEGENDARIO', 'ITEM': 'OBJETO',
@@ -1121,6 +1123,7 @@ de: {
   'An altar appears at 1:30, 4:30 and 7:30. Accept and every enemy count doubles — bosses arrive in PAIRS. Double the risk, double the reward.':
     'Ein Altar erscheint bei 1:30, 4:30 und 7:30. Nimm an und jede Gegnerzahl verdoppelt sich — Bosse kommen im PAAR. Doppeltes Risiko, doppelte Belohnung.',
 
+  'STORE': 'LADEN',
   'TIME SURVIVED': 'ÜBERLEBTE ZEIT', 'HOLD TO ABANDON RUN': 'HALTEN ZUM ABBRECHEN',
   'CHOOSE AN UPGRADE': 'WÄHLE EIN UPGRADE', 'COMMON': 'GEWÖHNLICH', 'RARE': 'SELTEN',
   'EPIC': 'EPISCH', 'LEGENDARY': 'LEGENDÄR', 'ITEM': 'GEGENSTAND',
