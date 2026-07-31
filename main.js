@@ -320,11 +320,31 @@
   // =====================================================================
   // AUDIO (prosedürel)
   // =====================================================================
-  let AC = null, muted = false;
+  let AC = null, muted = false, BUS = null;
+  // Her ses dogrudan destination'a bagliydi. Bir anda 20 dusman olunce 20 testere
+  // dalgasi toplanip sinyal 1.0'i asiyor ve tarayici KIRPIYOR — "bilgisayar bozuldu"
+  // gibi cirtlak bir ugultu cikiyordu. Artik hepsi bir limiter'dan geciyor.
+  function audioBus() {
+    if (BUS || !AC) return BUS;
+    try {
+      const comp = AC.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-18, AC.currentTime);
+      comp.knee.setValueAtTime(24, AC.currentTime);
+      comp.ratio.setValueAtTime(12, AC.currentTime);
+      comp.attack.setValueAtTime(0.003, AC.currentTime);
+      comp.release.setValueAtTime(0.22, AC.currentTime);
+      const g = AC.createGain();
+      g.gain.setValueAtTime(0.9, AC.currentTime);
+      comp.connect(g); g.connect(AC.destination);
+      BUS = comp;
+    } catch (e) { BUS = AC.destination; }
+    return BUS;
+  }
   function unlockAudio() {
     try {
       if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
       if (AC.state === 'suspended') AC.resume();
+      audioBus();
       startMusic();
     } catch (e) {}
   }
@@ -338,7 +358,7 @@
       g.gain.setValueAtTime(0.0001, AC.currentTime);
       g.gain.exponentialRampToValueAtTime(vol, AC.currentTime + 0.08);
       g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
-      o.connect(g); g.connect(AC.destination);
+      o.connect(g); g.connect(audioBus() || AC.destination);
       o.start(); o.stop(AC.currentTime + dur + 0.05);
     } catch (e) {}
   }
@@ -355,10 +375,17 @@
       musicStep++;
     }, 480);
   }
+  // Es zamanli calan ses sayisi. Tavani asinca yeni sesler DUSER — yigilma yerine
+  // sessizlik, cunku yigilma kirpilmaya ve cirtlak ugultuya donuyor.
+  let voices = 0;
+  const VOICE_CAP = 10;
   function beep(f0, f1, dur, type, vol) {
     if (muted || !AC || AC.state !== 'running') return;
     vol *= meta.settings.master;
     if (vol <= 0.001) return;
+    if (voices >= VOICE_CAP) return;
+    // Ayni anda cok ses varken her birini kis: 1 ses tam, 8 ses ~yarim.
+    vol *= 1 / (1 + voices * 0.11);
     try {
       const o = AC.createOscillator(), g = AC.createGain();
       o.type = type;
@@ -366,18 +393,30 @@
       o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), AC.currentTime + dur);
       g.gain.setValueAtTime(vol, AC.currentTime);
       g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
-      o.connect(g); g.connect(AC.destination);
+      o.connect(g); g.connect(audioBus() || AC.destination);
+      voices++;
+      o.onended = () => { voices = Math.max(0, voices - 1); };
       o.start(); o.stop(AC.currentTime + dur + 0.02);
     } catch (e) {}
   }
+  // Sik tekrarlanan sesler icin kilit: ayni ses `ms` icinde bir kez calar.
+  const sfxLast = {};
+  function throttled(key, ms, fn) {
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (sfxLast[key] && now - sfxLast[key] < ms) return;
+    sfxLast[key] = now; fn();
+  }
   const SFX = {
-    shoot() { beep(900, 320, 0.06, 'triangle', 0.02); },
-    hit()   { beep(260, 180, 0.05, 'square', 0.025); },
-    kill()  { beep(520, 60, 0.14, 'sawtooth', 0.055); },
+    shoot() { throttled('shoot', 55, () => beep(900, 320, 0.06, 'triangle', 0.02)); },
+    hit()   { throttled('hit', 45, () => beep(260, 180, 0.05, 'square', 0.025)); },
+    // OLDURME sesi: okcu gibi kalabalik bicen sinifta ayni karede 10+ kez
+    // caliniyordu. Kilitli + testere yerine ucgen (testere cok zengin harmonikli,
+    // ust uste binince cirtlak oluyor).
+    kill()  { throttled('kill', 70, () => beep(520, 90, 0.11, 'triangle', 0.05)); },
     big()   { beep(200, 40, 0.30, 'sawtooth', 0.09); },
-    xp()    { beep(1250, 1650, 0.04, 'sine', 0.02); },
+    xp()    { throttled('xp', 60, () => beep(1250, 1650, 0.04, 'sine', 0.02)); },
     lvl()   { beep(523, 523, 0.09, 'triangle', 0.06); setTimeout(() => beep(659, 659, 0.09, 'triangle', 0.06), 90); setTimeout(() => beep(784, 1046, 0.15, 'triangle', 0.07), 180); },
-    hurt()  { beep(140, 60, 0.18, 'square', 0.08); },
+    hurt()  { throttled('hurt', 120, () => beep(140, 60, 0.18, 'square', 0.08)); },
     nova()  { beep(75, 28, 0.35, 'sine', 0.11); },
     ui()    { beep(660, 990, 0.07, 'triangle', 0.045); },
     buy()   { beep(880, 1320, 0.12, 'triangle', 0.06); },
@@ -403,6 +442,7 @@
     slotCd, ghostT, shieldT, freezeT, trailZones, vortices, zoneTimer, lastDirX, lastDirY, scorch = [], scorchT = 0, rings = [],
     bossPending, bossWarnT, bossTier, chests, hearts, dmgNums, comboN, comboT, hitStop = 0,
     runItems, itemDrops, goldDrops, powerups, pendingItem, goldRun, magnetAllT, statueT, swingT, swingA, punchT, swingFx = null,
+    itemDropCd = 0,
     hasteT = 0, rageT = 0, invulnT = 0,
     hordeT = 90, hordeCount = 0, resumeCount = 0, decoys = [], noHitT = 0, damageTaken = 0, goldFromKills = 0,
     skillUses = 0, bossesKilled = 0, diff, dailyT = 0,
@@ -560,7 +600,9 @@
       case 'swap': return swapItem(d);
       case 'swapskip': return skipSwap();
       case 'chaccept': {                                 // meydan okumayı KABUL et
-        challengeMul = 2; state = 'play';
+        // ISTIFLENIR: her kabul çarpanı ikiye katlar (2 -> 4 -> 8). İkinci sunağı da
+        // kabul edersen boss'lar DÖRT gelir — eskiden çarpan 2'de takılı kalıyordu.
+        challengeMul = Math.min(8, challengeMul * 2); state = 'play';
         showBanner('\u2694 CHALLENGE ACCEPTED', '#ff6ad5');
         toast('Enemy and boss counts doubled \u2014 and so are the rewards', true);
         flash = 0.8; addShake(10); SFX.big();
@@ -732,7 +774,7 @@
     hasteT = 0; rageT = 0; invulnT = 0;
     hordeT = 90; hordeCount = 0; resumeCount = 0;
     noHitT = 0; damageTaken = 0; goldFromKills = 0; skillUses = 0; bossesKilled = 0;
-    runBuffs = {}; merchants = []; merchantT = 55; shopItems = []; rerolls = 0; itemSkips = 0;
+    runBuffs = {}; merchants = []; merchantT = 55; shopItems = []; rerolls = 0; itemSkips = 0; itemDropCd = 0;
     challenges = []; challengeShown = {}; challengeMul = 1; banished = {}; banishLeft = 2;
     flash = 0; bannerT = 0; introduced = {}; milestoneShown = {}; treasureT = 60; phaseShown = {};
     bossCount = 0; nextBossAt = 120; shotCount = 0; pulseT = 0;
@@ -967,8 +1009,19 @@
     // 15dk sonrası daha şeytani versiyonu (KARA HAYALET) karışıma girer.
     // NOT: AYRI bir zar atılıyor — `r`'yi kullanırsak alttaki eşik zinciri komple yutulur
     // ve diğer düşman tipleri hiç spawn olmaz (çeşitlilik ölür).
-    if (t >= WRAITH_AT && Math.random() < (t >= REAPER_AT ? 0.42 : 0.30)) {
-      return (t >= REAPER_AT && Math.random() < 0.45) ? 'reaper' : 'wraith';
+    // 10dk sonrasi HAYALET baskin tip: sahnenin buyuk cogunlugu hayalet olur ve
+    // oran dakika bazinda tirmanir. 15dk'da KARA HAYALET devrali.
+    if (t >= WRAITH_AT) {
+      const dk = (t - WRAITH_AT) / 60;
+      const pay = t >= REAPER_AT ? Math.min(0.92, 0.78 + dk * 0.012) : Math.min(0.80, 0.55 + dk * 0.05);
+      if (Math.random() < pay) {
+        if (t < REAPER_AT) return 'wraith';
+        // Kara hayaletin payi da zamanla artar
+        return Math.random() < Math.min(0.75, 0.35 + (t - REAPER_AT) / 60 * 0.05) ? 'reaper' : 'wraith';
+      }
+      // Kalan az sayidaki dolgu dusman TEK DUZE olsun (kullanici istegi): gec oyunda
+      // ceset kalabaligi degil, hayalet baskisi hissedilsin.
+      return 'chaser';
     }
     // en gec açılan uygun tipten geriye dogru şans ver
     if (t > 550 && r < 0.07) return 'juggernaut';
@@ -1054,6 +1107,10 @@
   //  • Hak bitince artık SAHİP OLMADIĞIN item düşmez → değiştirme ekranı bir daha açılmaz;
   //    onun yerine mevcut itemlerin seviye atlar, hepsi maksa altın düşer.
   const ITEM_SKIP_MAX = 3;
+  // Item düşüşleri arasındaki ZORUNLU bekleme. 10dk sonrası hayaletler yığınla
+  // ölünce saniyede 5-10 item düşüyor, oyuncu ne aldığını göremiyordu.
+  function canDropItem() { return itemDropCd <= 0; }
+  function markItemDrop() { itemDropCd = time >= WRAITH_AT ? 9 : 5; }
   function rollItem() {
     const ks = Object.keys(ITEM_DEFS);
     const full = runItems.length >= 3;
@@ -1064,7 +1121,13 @@
     return ks[Math.floor(Math.random() * ks.length)];
   }
   // Item düşür; düşürecek item kalmadıysa altına çevir (oyuncu boşa çıkmasın)
-  function dropItemAt(x, y) {
+  function dropItemAt(x, y, force) {
+    // Bekleme dolmadiysa item yerine altin ver (oyuncu bos cikmasin).
+    if (!force && !canDropItem()) {
+      for (let k = 0; k < 2; k++) goldDrops.push({ x: x + rand(-18, 18), y: y + rand(-18, 18), v: 10 + Math.floor(rand(0, 8)), ph: 0 });
+      return;
+    }
+    markItemDrop();
     const id = rollItem();
     if (id) itemDrops.push({ x, y, id, ph: 0 });
     else for (let k = 0; k < 3; k++) goldDrops.push({ x: x + rand(-20, 20), y: y + rand(-20, 20), v: 12 + Math.floor(rand(0, 10)), ph: 0 });
@@ -1116,7 +1179,9 @@
     }
     // HAYALETLER: 10dk sonrası boss yerine geçtikleri için ganimetleri de boss gibi cömert
     if (e.ghostly) {
-      hearts.push({ x: e.x, y: e.y, ph: 0 });
+      // Kalp artik garanti degil: hayalet baskisi arttigi icin her olumde kalp
+      // dusurmek can sorununu tamamen ortadan kaldiriyordu.
+      if (Math.random() < (e.type === 'reaper' ? 0.5 : 0.22)) hearts.push({ x: e.x, y: e.y, ph: 0 });
       for (let k = 0; k < (e.type === 'reaper' ? 10 : 5); k++) goldDrops.push({ x: e.x + rand(-30, 30), y: e.y + rand(-30, 30), v: 10 + Math.floor(rand(0, 12)), ph: rand(0, TAU) });
       if (Math.random() < 0.35 * luck) dropPower(e.x + rand(-20, 20), e.y);
       if (Math.random() < (e.type === 'reaper' ? 0.30 : 0.12) * luck) dropItemAt(e.x, e.y);
@@ -1217,6 +1282,9 @@
   }
   function closeShop() {
     state = 'play';
+    // Sayaç mağaza KAPANINCA kurulur. Eskiden tüccar sahadayken de işliyordu:
+    // 70 sn bekleyip alışverişi geç yaparsan hemen bir sonraki tüccar geliyordu.
+    merchantT = 95;
     if (xp >= xpNext) levelUp();       // mağazada 'Anında Seviye' aldıysan kart ekranı şimdi açılır
     SFX.ui();
   }
@@ -1244,7 +1312,7 @@
   function spawnBoss() {
     const p = edgePos(), def = BOSSES[bossTier], m = menace();
     const hp = (700 + time * 9) * Math.max(1, m * 0.55);   // süre bazlı boss canı
-    const count = challengeMul > 1 ? 2 : 1;   // meydan okuma kabul edildiyse CIFT boss
+    const count = clamp(challengeMul, 1, 4);   // 1 sunak -> 2 boss, 2 sunak -> 4 boss
     const mk = (px2, py2, extra) => Object.assign({
       boss: true, type: 'boss', tier: bossTier, name: def.name, color: def.color,
       x: px2, y: py2, r: 40, hp, maxHp: hp, speed: 62, dmg: 25 * (1 + (m - 1) * 0.30), score: 500, xpv: 5,
@@ -1263,6 +1331,13 @@
   }
   // Mermiyi ATAN boss artik parametre. Eskiden global `boss`u okuyordu: ikiz boss
   // varken ikisinin mermisi de birincinin konumundan cikiyordu.
+  // Boss bar blogunun bittigi Y. Toast'lar bunun ALTINDAN baslar; eskiden sabit
+  // tahmin kullaniliyordu ve 4 boss'ta yazilar barlarin uzerine biniyordu.
+  function bossBarBottom() {
+    const n = liveBosses().length;
+    if (!n) return 0;
+    return 46 + n * (n > 2 ? 24 : 34) + 14;
+  }
   function bossShoot(src, a, spd) {
     ebullets.push({ x: src.x + Math.cos(a) * src.r, y: src.y + Math.sin(a) * src.r, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 7, dmg: 12, life: 7 });
   }
@@ -1633,7 +1708,17 @@
     const ms = MILESTONES[level] || (level > 25 && level % 5 === 0 ? { txt: 'LEVEL ' + level + ' \u2014 Permanent 12% damage + full heal', col: '#ffd700', apply() { runBuffs.dmg = (runBuffs.dmg || 0) + 0.12; player.hp = player.maxHp; } } : null);
     if (ms && !milestoneShown[level]) { milestoneShown[level] = 1; ms.apply(); showBanner('★ ' + ms.txt, ms.col); SFX.milestone(); flash = 0.6; }
     choices = pickChoices();
-    if (choices.length === 0) { player.hp = Math.min(player.maxHp, player.hp + 30); return; }
+    if (choices.length === 0) {
+      // HER SEY MAKSTA: eskiden burada `state` 'upgrade'de takili kalip oyunu
+      // kitliyordu (kart ekrani acik ama secenek yok). Artik kosu devam eder ve
+      // seviye bosa gitmesin diye kalici odul verilir.
+      player.hp = Math.min(player.maxHp, player.hp + 30);
+      runBuffs.dmg = (runBuffs.dmg || 0) + 0.06;
+      goldRun += 40;
+      state = 'play';
+      showBanner('\u2605 ALL UPGRADES MAXED \u2014 +6% damage, +40 gold', '#ffd700');
+      return;
+    }
     state = 'upgrade';
   }
   function chooseUpgrade(i) {
@@ -1676,13 +1761,20 @@
     // PERFORMANS KORUMASI: hiçbir dizi sınırsız büyümesin (uzun koşuda tab çökmesin)
     if (bullets.length > 320) bullets.splice(0, bullets.length - 320);
     if (ebullets.length > 220) ebullets.splice(0, ebullets.length - 220);
-    if (particles.length > 300) particles.splice(0, particles.length - 300);
+    if (particles.length > 200) particles.splice(0, particles.length - 200);
     if (novas.length > 16) novas.splice(0, novas.length - 16);
     if (goldDrops.length > 120) goldDrops.splice(0, goldDrops.length - 120);
     if (dmgNums.length > 50) dmgNums.splice(0, dmgNums.length - 50);
     if (rings.length > 24) rings.splice(0, rings.length - 24);
+    // Yerdeki ganimet dizilerinin ÜST SINIRI yoktu: 10dk sonrası hayalet sürüsü
+    // ölürken saniyede onlarca item/kalp birikiyor, hem ekran hem kare süresi doluyordu.
+    if (itemDrops.length > 12) itemDrops.splice(0, itemDrops.length - 12);
+    if (hearts.length > 30) hearts.splice(0, hearts.length - 30);
+    if (powerups.length > 10) powerups.splice(0, powerups.length - 10);
+    if (scorch.length > 60) scorch.splice(0, scorch.length - 60);
     while (motes.length > 180) { xp += motes[0].val; motes.shift(); }   // fazlası oto-toplanır (XP kaybı yok)
 
+    if (itemDropCd > 0) itemDropCd -= dt;
     // L BASILI TUT → koşuyu bırak, ana menüye dön (1.2 sn; yanlışlıkla basmayı önler)
     if (keys['l']) {
       quitHold += dt;
@@ -1891,7 +1983,7 @@
     // Spawn TEMPOSU tamamen süreye bağlı. Boss savaşında sürü ARTIK DURMUYOR —
     // "1v1 düello" kuralı kaldırıldı; boss geldiğinde ortalık daha da kızışıyor.
     {
-      const ENEMY_CAP = 130;                            // performans capi (donma koruması)
+      const ENEMY_CAP = 95;                             // performans capi — 130'da geç oyunda kare süresi katlanıyordu
       spawnTimer -= dt;
       // 0dk: 1.0sn arayla → 5dk: 0.45 → 10dk: 0.22 → sonrası faz çarpanıyla hızlanır
       const base = clamp(1.0 - time * 0.0013, 0.18, 1.0);
@@ -1935,9 +2027,9 @@
         challenges.splice(i, 1); state = 'challenge'; SFX.lvl(); break;
       }
     }
-    if (!anyBoss() && bossWarnT <= 0) merchantT -= dt;
+    if (!anyBoss() && bossWarnT <= 0 && merchants.length === 0 && state === 'play') merchantT -= dt;
     if (merchantT <= 0 && merchants.length === 0 && !anyBoss() && bossWarnT <= 0 && !merchSuppressed) {
-      merchantT = 70;
+      merchantT = 999;   // magaza kapanana kadar yeni tuccar yok
       const a = rand(0, TAU), dist = 200;              // oyuncudan sabit mesafede, üstüne değil
       const p = { x: clamp(player.x + Math.cos(a) * dist, 60, W - 60), y: clamp(player.y + Math.sin(a) * dist, 60, H - 60), ph: 0 };
       merchants.push(p);
@@ -2251,7 +2343,7 @@
     // Layer count adapts to size: the thousands of tiny particle/bullet glows only
     // need a couple of steps, while big auras (where the hard edge was visible) get
     // the full smooth falloff. Fixed 6 layers cost ~96ms frames in the stress test.
-    const N = meta.settings.glow === 'low' ? 1 : (r < 4 ? 1 : r < 9 ? 2 : r < 22 ? 4 : 6);
+    const N = meta.settings.glow === 'low' ? 1 : (r < 4 ? 1 : r < 9 ? 2 : r < 22 ? 3 : 5);
     for (let i = N; i >= 1; i--) {
       const f = i / N;                                   // 1 = outermost
       ctx.globalAlpha = a * Math.pow(1 - f, 1.7) * 1.15;
@@ -2270,6 +2362,10 @@
   const LANGS = (typeof window !== 'undefined' && window.EMBER_LANGS) || [{ id: 'en', name: 'English' }];
   const L_TABLES = (typeof window !== 'undefined' && window.EMBER_L) || {};
   const L_WORDS = (typeof window !== 'undefined' && window.EMBER_WORDS) || {};
+  // Ozel isimler (karakter/boss/dusman) her dilde INGILIZCE kalir. Tabloya
+  // yanlislikla eklense bile burasi onu gecersiz kilar.
+  const KEEP_EN = new Set(((typeof window !== 'undefined' && window.EMBER_KEEP_EN) || [])
+    .map(x => x.toLowerCase()));
   let trCache = new Map();
   // Aynı metin ekranın bir yerinde 'Ember', başka yerinde 'EMBER' olarak çiziliyor
   // (toUpperCase'li başlıklar). Tabloya iki kez yazmak yerine küçük harfli bir indeks
@@ -2290,6 +2386,7 @@
     if (typeof v !== 'string' || !v) return v;
     const lang = meta.lang || 'en';
     if (lang === 'en') return v;
+    if (KEEP_EN.has(v.toLowerCase())) return v;
     const hit = trCache.get(v);
     if (hit !== undefined) return hit;
     const table = L_TABLES[lang] || {};
@@ -3340,7 +3437,7 @@
       //  · during a run  → under the centre timer (and the boss bar when one is up)
       //  · modal or menu → bottom of the screen, so panel titles are never covered
       const inRun = state === 'play';
-      const topY = inRun ? (time >= CONTENT_END ? 118 : (anyBoss() ? 100 + liveBosses().length * 12 : 74)) : 46;
+      const topY = inRun ? Math.max(time >= CONTENT_END ? 118 : 74, bossBarBottom()) : 46;
       const ty = (modalOpen || !inRun) ? H - 54 - stack : topY + stack;
       ctx.fillStyle = 'rgba(22,18,15,0.95)'; roundRect(W / 2 - tw / 2, ty - 20, tw, 30, 8); ctx.fill();
       ctx.strokeStyle = t.ok ? '#7bffce' : '#ffb347'; ctx.lineWidth = 1.5; roundRect(W / 2 - tw / 2, ty - 20, tw, 30, 8); ctx.stroke();
@@ -4454,10 +4551,21 @@
   function drawShop() {
     ctx.fillStyle = 'rgba(5,6,10,0.8)'; ctx.fillRect(0, 0, W, H);
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffd700'; ctx.font = '34px ' + HF;
-    ctx.fillText('🛒 WANDERING MERCHANT', W / 2, 96);
+    // Ekranin ne oldugu bir bakista okunsun: ustte STORE rozeti, altinda tuccar adi.
+    {
+      const et = tr('STORE');
+      ctx.font = '15px ' + HF;
+      const bw = ctx.measureText(et).width + 44, bx = (W - bw) / 2, by = 40;
+      ctx.fillStyle = 'rgba(255,215,0,0.12)'; notchRect(bx, by, bw, 30, 8); ctx.fill();
+      ctx.strokeStyle = '#ffd700'; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.4;
+      notchRect(bx, by, bw, 30, 8); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffd700'; ctx.textBaseline = 'middle';
+      ctx.fillText(et, W / 2, by + 16); ctx.textBaseline = 'alphabetic';
+    }
+    ctx.fillStyle = '#ffd700'; ctx.font = '30px ' + HF;
+    ctx.fillText('🛒 WANDERING MERCHANT', W / 2, 104);
     ctx.fillStyle = '#9fb2d6'; ctx.font = '13px ' + HF;
-    ctx.fillText('SPEND RUN GOLD \u2014 WHATEVER IS LEFT IS BANKED WHEN THE RUN ENDS', W / 2, 124);
+    ctx.fillText('SPEND RUN GOLD \u2014 WHATEVER IS LEFT IS BANKED WHEN THE RUN ENDS', W / 2, 128);
     ctx.fillStyle = '#ffd700'; ctx.font = '22px ' + HF;
     ctx.fillText(goldRun + ' GOLD', W / 2, 158);
     ctx.textAlign = 'left';
@@ -4838,13 +4946,18 @@
     // Eskiden tek `boss` degiskeni cizildigi icin ikizin cani hic gorunmuyordu.
     {
       const bl = liveBosses();
-      const bw2 = Math.min(560, W - 240), bx2 = (W - bw2) / 2;
+      // 3+ boss'ta satirlar KISALIR: ad ve bar yan yana, blok ekranin ustunde kalir.
+      const cok = bl.length > 2;
+      const bw2 = Math.min(cok ? 420 : 560, W - 240), bx2 = (W - bw2) / 2;
+      const rowH = cok ? 24 : 34;
       for (let i = 0; i < bl.length; i++) {
-        const bb = bl[i], byy = 58 + i * 34;
-        ctx.textAlign = 'center'; ctx.fillStyle = bb.color; ctx.font = '800 15px system-ui';
+        const bb = bl[i], byy = 46 + i * rowH + (cok ? 10 : 12);
+        ctx.textAlign = 'center'; ctx.fillStyle = bb.color;
+        ctx.font = (cok ? '800 11px ' : '800 15px ') + 'system-ui';
         ctx.fillText(tr(bb.name) + (bl.length > 1 ? '  ' + (i + 1) + '/' + bl.length : ''), W / 2, byy);
-        ctx.fillStyle = 'rgba(255,255,255,0.1)'; roundRect(bx2, byy + 8, bw2, 10, 5); ctx.fill();
-        ctx.fillStyle = bb.color; roundRect(bx2, byy + 8, bw2 * clamp(bb.hp / bb.maxHp, 0, 1), 10, 5); ctx.fill();
+        const bh2 = cok ? 7 : 10;
+        ctx.fillStyle = 'rgba(255,255,255,0.1)'; roundRect(bx2, byy + 5, bw2, bh2, bh2 / 2); ctx.fill();
+        ctx.fillStyle = bb.color; roundRect(bx2, byy + 5, bw2 * clamp(bb.hp / bb.maxHp, 0, 1), bh2, bh2 / 2); ctx.fill();
       }
       ctx.textAlign = 'left';
     }
@@ -4957,7 +5070,7 @@
       // seviye durumu — MAKS olunca net yazar
       const atMax = lvl + 1 >= u.max;
       ctx.fillStyle = atMax ? THEME.acc2 : u.color; ctx.font = '11px ' + HF;
-      ctx.fillText(isEvo ? 'ONE-TIME UPGRADE' : (atMax ? '\u2605 MAX LEVEL (Lv ' + u.max + ')' : 'Lv ' + (lvl + 1) + ' / ' + u.max), x + cw / 2, y0 + 170);
+      ctx.fillText(isEvo ? 'ONE-TIME UPGRADE' : ('Lv ' + (lvl + 1) + ' / ' + u.max + (atMax ? '  \u2605 FINAL' : '')), x + cw / 2, y0 + 170);
       ctx.fillStyle = '#cfc8bf'; ctx.font = '400 13px system-ui';
       wrapText(u.desc, x + cw / 2, y0 + 194, cw - 34, 18);
       // evrim telegrafı: bu kartı seçmek evrimi açacaksa
@@ -5118,6 +5231,17 @@
       killBoss() { const b = liveBosses()[0]; if (b) { const i = enemies.indexOf(b); if (i >= 0) enemies.splice(i, 1); onBossDeath(b); } },
       killAllBosses() { for (const b of liveBosses()) { const i = enemies.indexOf(b); if (i >= 0) enemies.splice(i, 1); onBossDeath(b); } },
       bossCount() { return liveBosses().length; },
+      // test: tur dagilimini olc (spawn etmeden)
+      rollType() { return pickType(); },
+      // test: belirli tipteki ilk dusmani oldur (ganimet yolu calisir)
+      killType(t) { const e = enemies.find(x => x.type === t); if (e) hurtEnemy(e, 1e9, true); return !!e; },
+      // test: tum yukseltmeleri maksa cek (kart havuzu bosalinca kilitlenme testi)
+      maxAllUpgrades() {
+        for (const u of UPGRADES) upLvls[u.id] = u.max;
+        for (const u of CHAR_UPGRADES) upLvls[u.id] = u.max;
+        for (const e of EVOS) upLvls[e.id] = 1;
+        for (const it of runItems) it.lvl = 5;
+      },
       // Elit dusman (modifikatorlu) aninda, oyuncunun yaninda: elit ROZETI gorsel testi
       eliteNow() {
         spawnElite();
@@ -5220,6 +5344,7 @@
         daily: meta.daily ? meta.daily.quests.map(q => q.id + (q.done ? ':done' : '')) : null,
         boss: (() => { const b = liveBosses()[0]; return b ? { name: b.name, hp: Math.ceil(b.hp), mode: b.mode, x: Math.round(b.x), y: Math.round(b.y) } : null; })(),
         bosses: liveBosses().length,
+        merchants: merchants.length,
         drops: {
           gold: goldDrops.length, items: itemDrops.length, powerups: powerups.length, hearts: hearts.length, chests: chests.length,
           chestAt: chests[0] ? [Math.round(chests[0].x), Math.round(chests[0].y)] : null,
@@ -5231,6 +5356,13 @@
       };
     },
     // test/debug: canlı düşman detayları
+    // test/debug: BUYUYEN her dizinin boyutu (FPS dususu avciligi icin)
+    peekPerf() {
+      return { ek: { item: itemDrops.length, kalp: hearts.length, guc: powerups.length,
+        sandik: chests.length, is: scorch.length, iz: trailZones.length, girdap: vortices.length,
+        halka: rings.length, nova: novas.length, mermi: bullets.length, dmermi: ebullets.length,
+        koz: motes.length, toast: toasts.length, trCache: trCache.size } };
+    },
     peek() { return enemies.map((e, i) => ({ i, type: e.type, hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), mod: e.mod || null, gen: e.gen || 0, boss: !!e.boss })); },
     // çizim/simülasyon hatası sayacı — sürüm öncesi regresyon testi için
     errors() { return { count: errCount, last: lastErr }; },
@@ -5254,7 +5386,8 @@
         gold: goldDrops.map(g => ({ x: g.x, y: g.y, v: g.v })),
         powerups: powerups.map(p => ({ x: p.x, y: p.y, kind: p.kind })),
         hearts: hearts.map(h => ({ x: h.x, y: h.y })),
-        items: itemDrops.map(d => ({ x: d.x, y: d.y, id: d.id }))
+        items: itemDrops.map(d => ({ x: d.x, y: d.y, id: d.id })),
+        merchants: merchants.map(m => ({ x: Math.round(m.x), y: Math.round(m.y) }))
       };
     },
     kill(i) { if (enemies[i]) enemies[i].hp = 0; },

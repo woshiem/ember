@@ -133,6 +133,7 @@ function translate(v) {
 // Bazı çizim yolları metni fillText'e vermeden ÖNCE tr()'den geçiriyor (kart
 // açıklamaları, günlük görev satırları). Onlar zaten çevrilmiş geldiği için
 // "değişmedi" görünür — tablo DEĞERLERİNDE geçen her metni çevrilmiş sayıyoruz.
+const KEEP = new Set((window.EMBER_KEEP_EN || []).map(x => x.toLowerCase()));
 const values = new Set(Object.keys(table).map(k => table[k]));
 const isTranslated = v => {
   if (values.has(v)) return true;
@@ -146,6 +147,10 @@ for (const v of seen) {
   if (/^\d+ fps$/.test(v)) continue;
   if (v === 'EMBER v1.0') continue;                  // marka adı — çevrilmez
   if (window.EMBER_LANGS.some(l => l.name === v)) continue;   // dil adları kendi dillerinde kalır
+  // Özel isimler bilerek İngilizce. Boss barı gibi ek alan hâlleri de sayılır
+  // ('AMETHYST GOLEM  1/2').
+  if (KEEP.has(v.toLowerCase())) continue;
+  if ([...KEEP].some(k => v.toLowerCase().startsWith(k))) continue;
   const r = translate(v);
   if (r.hit || r.out !== v) continue;
   if (isTranslated(v)) continue;

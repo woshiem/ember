@@ -353,8 +353,10 @@ const s31 = E.state();
 check('miknatis juice (banner + magnetAll)', s31.banner && s31.banner.indexOf('MAGNET') >= 0 && s31.magnetAll > 0, { banner: s31.banner, magnetAll: s31.magnetAll });
 
 // 32) ilerledikce yeni dusman tipleri acilir + dalga banneri
+// NOT: olcum 10dk ONCESINDE yapilir. 10dk sonrasi TASARIM GEREGI tek duzedir
+// (hayalet baskin, dolgu dusman tek tip) — kullanici istegi.
 E.start(); E.cheat.godhp();
-E.cheat.time(620);
+E.cheat.time(560);
 const introTypes = new Set();
 for (let i = 0; i < 400; i++) {
   const st = E.state();
@@ -929,9 +931,6 @@ check('altin cekim alaninda oyuncuya akar', d0 > 0 && (!g1 || d1 < d0), { d0, d1
     ['Kill 150 enemies', 'gunluk gorev satiri'],
     ['CHALLENGE', 'meydan okuma'],
     ['Reroll costs 20 gold', 'reroll'],
-    ['EMBER', 'karakter adi BUYUK harf'],                // ustte Turkce altta Ingilizce hatasi
-    ['Ember', 'karakter adi normal'],
-    ['THE GREAT EYE', 'boss adi'],
     ['CORE LOOP', 'rehber basligi'],
     ['🛒 WANDERING MERCHANT', 'tuccar']
   ];
@@ -939,8 +938,21 @@ check('altin cekim alaninda oyuncuya akar', d0 > 0 && (!g1 || d1 < d0), { d0, d1
     const out = E.tr(src);
     check('tr(): ' + ne + ' cevriliyor', out !== src && !!out, { src, out });
   }
-  // BUYUK harf varyanti da cevrilmeli ve BUYUK kalmali
-  check('BUYUK harf ceviri BUYUK kaliyor', E.tr('EMBER') === E.tr('EMBER').toLocaleUpperCase('tr'), E.tr('EMBER'));
+  // BUYUK harf ceviri BUYUK kaliyor (ozel isim olmayan bir metinle)
+  check('BUYUK harf ceviri BUYUK kaliyor', E.tr('COMMON') === E.tr('COMMON').toLocaleUpperCase('tr'), E.tr('COMMON'));
+
+  // OZEL ISIMLER: hangi dil secilirse secilsin INGILIZCE kalir (kullanici istegi:
+  // "orijinal isimleri o olsun"). Tabloya yanlislikla eklense bile KEEP_EN ezer.
+  for (const lg of langs) {
+    E.lang(lg);
+    for (const ad of ['Ember', 'EMBER', 'Archer', 'Medic', 'THE GREAT EYE', 'AMETHYST GOLEM', 'Wraith', 'Reaper', 'Golem']) {
+      check(lg + ': ozel isim Ingilizce kaliyor (' + ad + ')', E.tr(ad) === ad, { lg, ad, out: E.tr(ad) });
+    }
+    for (const ad of window.EMBER_KEEP_EN) {
+      if (T[lg][ad] !== undefined) check(lg + ': KEEP_EN adi tabloda OLMAMALI (' + ad + ')', false, ad);
+    }
+  }
+  E.lang('tr');
   // Ingilizce secilince hicbir sey degismemeli
   E.lang('en');
   check('en modunda ceviri yok', E.tr('CHOOSE AN UPGRADE') === 'CHOOSE AN UPGRADE', E.tr('CHOOSE AN UPGRADE'));
@@ -960,4 +972,86 @@ check('altin cekim alaninda oyuncuya akar', d0 > 0 && (!g1 || d1 < d0), { d0, d1
     E.cheat.killAllBosses(); E.step(4, 1/60);
   }
   check('5 farkli boss adi donuyor', gorulen.size === 5, [...gorulen]);
+}
+
+// 69) MEYDAN OKUMA ISTIFLENIR -> 2 sunak = 4 boss (kullanici bildirimi)
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.noPull(true);
+E.cheat.time(88); E.cheat.challengeAccept();
+check('bir sunak -> carpan 2', E.state().challengeMul === 2, E.state().challengeMul);
+E.cheat.challengeAccept();
+check('iki sunak -> carpan 4', E.state().challengeMul === 4, E.state().challengeMul);
+E.cheat.bossNow();
+for (let i = 0; i < 600 && E.cheat.bossCount() < 4; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(2, 1/60); }
+check('iki sunak -> DORT boss', E.cheat.bossCount() === 4, E.cheat.bossCount());
+{
+  const e0 = E.errors().count;
+  E.cheat.killBoss(); E.step(6, 1/60);
+  check('dortten biri olunce ucu yasar', E.cheat.bossCount() === 3, E.cheat.bossCount());
+  E.cheat.killAllBosses(); E.step(10, 1/60);
+  check('dordu de olunce oyun saglam', E.state().state === 'play' && E.errors().count === e0, { st: E.state().state, err: E.errors() });
+}
+
+// 70) ITEM YAGMURU FRENI: pes pese olumler saniyede onlarca item dusuremez
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.noPull(true);
+E.cheat.time(650); E.cheat.clearDrops();
+{
+  // 40 heykel kir: eskiden her biri item dusuruyordu
+  let n = 0;
+  // Heykel ayni anda en fazla 2 tane duruyor: kir-yenile dongusuyle 40 kirilim uret.
+  for (let k = 0; k < 40; k++) {
+    E.cheat.statue();
+    if (E.cheat.killType('statue')) { E.step(1, 1/60); n++; }
+  }
+  const dusen = E.peekDrops().items.length;
+  check('item yagmuru frenlendi (<=2)', dusen <= 2, { kirilan: n, dusen });
+}
+
+// 71) HER SEY MAKS: kart kalmayinca oyun KILITLENMEZ (kullanici: "buga girdi")
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+E.cheat.maxAllUpgrades();
+E.cheat.xp(100000);
+for (let i = 0; i < 20; i++) E.step(1, 1/60);
+check('yukseltme kalmayinca kart ekraninda takilmaz', E.state().state === 'play', E.state().state);
+{
+  const lv = E.state().level;
+  E.cheat.xp(100000); for (let i = 0; i < 20; i++) E.step(1, 1/60);
+  check('seviye atlamaya devam eder', E.state().level > lv, { once: lv, sonra: E.state().level });
+}
+
+// 72) MAGAZA SIKLIGI: tuccar sahadayken sayac ISLEMEZ, magaza kapaninca kurulur
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(false);
+{
+  for (let i = 0; i < 4000 && !E.state().merchants; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(1, 1/60); }
+  check('tuccar geldi', E.state().merchants >= 1, E.state().merchants);
+  // tuccara DOKUNMADAN uzun sure bekle -> ikinci tuccar gelmemeli
+  for (let i = 0; i < 60 * 120; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(1, 1/60); }
+  check('beklerken ikinci tuccar gelmez', E.state().merchants === 1, E.state().merchants);
+  // SAHADAKI tuccara dokun (yenisini spawn etme; yoksa sahada figur kaliyor ve
+  // "yeni tuccar geldi mi?" olcumu yanlis okuyor).
+  {
+    const m0 = E.peekDrops().merchants[0];
+    E.cheat.tp(m0.x, m0.y); E.step(2, 1/60);
+  }
+  check('tuccara dokununca magaza acildi', E.state().state === 'shop', E.state().state);
+  E.cheat.ui('shopclose'); E.step(2, 1/60);
+  for (let i = 0; i < 60 * 60; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.step(1, 1/60); }
+  check('magaza kapandiktan 60sn sonra hala yeni tuccar yok', E.state().merchants === 0, E.state().merchants);
+}
+
+// 73) 10DK SONRASI HAYALET BASKINI + tek duze dolgu
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+E.cheat.time(700);
+{
+  const sayim = {};
+  for (let k = 0; k < 500; k++) { const t = E.cheat.rollType(); sayim[t] = (sayim[t] || 0) + 1; }
+  const hayalet = (sayim.wraith || 0) + (sayim.reaper || 0);
+  check('10dk sonrasi hayalet baskin (>%50)', hayalet > 250, sayim);
+  const digerleri = Object.keys(sayim).filter(t => t !== 'wraith' && t !== 'reaper');
+  check('dolgu dusman TEK tip', digerleri.length <= 1, digerleri);
+}
+E.cheat.time(1000);
+{
+  const sayim = {};
+  for (let k = 0; k < 500; k++) { const t = E.cheat.rollType(); sayim[t] = (sayim[t] || 0) + 1; }
+  check('15dk sonrasi kara hayalet karisimda', (sayim.reaper || 0) > 80, sayim);
 }

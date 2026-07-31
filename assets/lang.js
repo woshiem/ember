@@ -11,6 +11,19 @@
 //
 // Adding a language: add a code to LANGS, add a table to L, done.
 // =====================================================================
+// Bu isimler HICBIR dilde cevrilmez — karakter, boss ve dusman ozel adlari her
+// dilde ayni kalir (oyunun kimligi ve Steam/yayin tutarliligi icin).
+window.EMBER_KEEP_EN = [
+  'Ember', 'Archer', 'Blademaster', 'Brawler',
+  'Medic', 'Player', 'AMETHYST GOLEM', 'THE GREAT EYE',
+  'SHADE DEVOURER', 'CRYSTAL DRAGON', 'VOID MAELSTROM', 'Shade',
+  'Golem', 'Crusher', 'Elite', 'Wraith',
+  'Reaper', 'SWARMLING', 'CHARGER', 'JUGGERNAUT',
+  'SPITTER', 'DARTER', 'BOMBER', 'SPLITTER',
+  'SUMMONER', 'HEALER', 'TREASURE GOBLIN', 'Shielded',
+  'Volatile', 'Nimble'
+];
+
 window.EMBER_LANGS = [
   { id: 'en', name: 'English' },
   { id: 'tr', name: 'Türkçe' },
@@ -226,9 +239,7 @@ tr: {
   'Everything you earn is permanent — gold is never lost.': 'Kazandığın her şey kalıcı — altın asla kaybolmaz.',
 
   // ── karakterler
-  'Ember': 'Köz', 'Archer': 'Okçu', 'Blademaster': 'Kılıç Ustası', 'Brawler': 'Dövüşçü', 'Medic': 'Doktor',
-  'Player': 'Oyuncu',
-  'Balanced starting spirit. Throws sparks.': 'Dengeli başlangıç ruhu. Kıvılcım fırlatır.',
+      'Balanced starting spirit. Throws sparks.': 'Dengeli başlangıç ruhu. Kıvılcım fırlatır.',
   'Long-range piercing arrows. Strong but slow.': 'Uzun menzilli delici oklar. Güçlü ama yavaş.',
   'Wide melee sword arc — mows down crowds in one swing.': 'Geniş kılıç savruluşu — sürüyü tek hamlede biçer.',
   'Huge point-blank fist damage. Armored and tanky.': 'Dibinde dev yumruk hasarı. Zırhlı ve dayanıklı.',
@@ -379,8 +390,7 @@ tr: {
 
   // ── hazine goblini / mezar taşı
   '💰 TREASURE GOBLIN — catch it!': '💰 HAZİNE GOBLİNİ — yakala!',
-  'TREASURE GOBLIN': 'HAZİNE GOBLİNİ',
-  'The treasure escaped!': 'Hazine kaçtı!',
+    'The treasure escaped!': 'Hazine kaçtı!',
   'A fleeing gold goblin. Catch it for a jackpot.': 'Kaçan bir altın goblini. Yakalarsan büyük ikramiye.',
   'Monolith shattered — item dropped!': 'Mezar taşı kırıldı — item düştü!',
   'Break it for items and gold.': 'İtem ve altın için kır.',
@@ -427,22 +437,14 @@ tr: {
   'LETHAL PHASE': 'ÖLÜMCÜL EVRE', 'END OF ASHES': 'KÜLLERİN SONU', 'APOCALYPSE': 'KIYAMET',
 
   // ── düşmanlar
-  'Shade': 'Gölge', 'Golem': 'Golem', 'Crusher': 'Ezici', 'Elite': 'Elit',
-  'Wraith': 'Hayalet', 'Reaper': 'Kara Hayalet',
-  'chases': 'kovalar', 'heavy': 'ağır', 'huge tank': 'dev tank', 'rich loot': 'zengin ganimet',
+      'chases': 'kovalar', 'heavy': 'ağır', 'huge tank': 'dev tank', 'rich loot': 'zengin ganimet',
   '10 min+': '10 dk+', '15 min+': '15 dk+',
-  'SWARMLING': 'SÜRÜCÜK', 'CHARGER': 'ATILGAN', 'GOLEM': 'GOLEM', 'JUGGERNAUT': 'EZİCİ',
-  'SPITTER': 'TÜKÜRÜKÇÜ', 'DARTER': 'FIRLAYAN', 'BOMBER': 'BOMBACI', 'SPLITTER': 'BÖLÜNEN',
-  'SUMMONER': 'ÇAĞIRICI', 'HEALER': 'ŞİFACI', 'WRAITH': 'HAYALET', 'REAPER': 'KARA HAYALET',
+  'GOLEM': 'GOLEM',     'WRAITH': 'HAYALET', 'REAPER': 'KARA HAYALET',
   'INFERNO': 'CEHENNEM',
-  'Shielded': 'Kalkanlı', 'Volatile': 'Kararsız', 'Nimble': 'Çevik',
-  'Curse': 'Lanet', 'Greed': 'Açgözlü', 'Wisdom': 'Bilge', 'Quicksilver': 'Cıva', 'Marksman': 'Nişancı',
+    'Curse': 'Lanet', 'Greed': 'Açgözlü', 'Wisdom': 'Bilge', 'Quicksilver': 'Cıva', 'Marksman': 'Nişancı',
 
   // ── boss'lar
-  'AMETHYST GOLEM': 'AMETİST GOLEM', 'THE GREAT EYE': 'BÜYÜK GÖZ',
-  'SHADE DEVOURER': 'GÖLGE YUTAN', 'CRYSTAL DRAGON': 'KRİSTAL EJDERHA',
-  'VOID MAELSTROM': 'BOŞLUK GİRDABI',
-
+      
   // ── zorluk
   'Easy': 'Kolay', 'Normal': 'Normal', 'Nightmare': 'Kâbus',
 
@@ -605,9 +607,7 @@ es: {
   'Locked characters unlock with account records or gold.': 'Los personajes bloqueados se desbloquean con récords u oro.',
   'Everything you earn is permanent — gold is never lost.': 'Todo lo que ganas es permanente — el oro nunca se pierde.',
 
-  'Ember': 'Brasa', 'Archer': 'Arquero', 'Blademaster': 'Maestro de Espada', 'Brawler': 'Luchador', 'Medic': 'Médico',
-  'Player': 'Jugador',
-  'Balanced starting spirit. Throws sparks.': 'Espíritu inicial equilibrado. Lanza chispas.',
+      'Balanced starting spirit. Throws sparks.': 'Espíritu inicial equilibrado. Lanza chispas.',
   'Long-range piercing arrows. Strong but slow.': 'Flechas perforantes de largo alcance. Fuerte pero lenta.',
   'Wide melee sword arc — mows down crowds in one swing.': 'Amplio arco de espada — siega multitudes de un golpe.',
   'Huge point-blank fist damage. Armored and tanky.': 'Daño enorme a quemarropa. Blindado y resistente.',
@@ -751,8 +751,7 @@ es: {
     'Aparece a mitad de partida. Gasta oro para potenciarte; lo que sobre se guarda al terminar. Los precios suben con el reloj.',
 
   '💰 TREASURE GOBLIN — catch it!': '💰 DUENDE DEL TESORO — ¡atrápalo!',
-  'TREASURE GOBLIN': 'DUENDE DEL TESORO',
-  'The treasure escaped!': '¡El tesoro escapó!',
+    'The treasure escaped!': '¡El tesoro escapó!',
   'A fleeing gold goblin. Catch it for a jackpot.': 'Un duende de oro que huye. Atrápalo para el premio gordo.',
   'Monolith shattered — item dropped!': 'Monolito destruido — ¡cayó un objeto!',
   'Break it for items and gold.': 'Rómpelo para conseguir objetos y oro.',
@@ -795,20 +794,11 @@ es: {
   'Past this point is legend territory.': 'De aquí en adelante es territorio de leyendas.',
   'LETHAL PHASE': 'FASE LETAL', 'END OF ASHES': 'FIN DE LAS CENIZAS', 'APOCALYPSE': 'APOCALIPSIS',
 
-  'Shade': 'Sombra', 'Golem': 'Gólem', 'Crusher': 'Triturador', 'Elite': 'Élite',
-  'Wraith': 'Espectro', 'Reaper': 'Segador',
-  'chases': 'persigue', 'heavy': 'pesado', 'huge tank': 'tanque enorme', 'rich loot': 'buen botín',
+      'chases': 'persigue', 'heavy': 'pesado', 'huge tank': 'tanque enorme', 'rich loot': 'buen botín',
   '10 min+': '10 min+', '15 min+': '15 min+',
-  'SWARMLING': 'ENJAMBRE', 'CHARGER': 'EMBESTIDOR', 'GOLEM': 'GÓLEM', 'JUGGERNAUT': 'TRITURADOR',
-  'SPITTER': 'ESCUPIDOR', 'DARTER': 'SAETA', 'BOMBER': 'BOMBARDERO', 'SPLITTER': 'DIVISOR',
-  'SUMMONER': 'INVOCADOR', 'HEALER': 'SANADOR', 'WRAITH': 'ESPECTRO', 'REAPER': 'SEGADOR',
+  'GOLEM': 'GÓLEM',     'WRAITH': 'ESPECTRO', 'REAPER': 'SEGADOR',
   'INFERNO': 'INFIERNO',
-  'Shielded': 'Escudado', 'Volatile': 'Volátil', 'Nimble': 'Ágil',
-  'Curse': 'Maldición', 'Greed': 'Codicia', 'Wisdom': 'Sabiduría', 'Quicksilver': 'Azogue', 'Marksman': 'Tirador',
-
-  'AMETHYST GOLEM': 'GÓLEM DE AMATISTA', 'THE GREAT EYE': 'EL GRAN OJO',
-  'SHADE DEVOURER': 'DEVORADOR DE SOMBRAS', 'CRYSTAL DRAGON': 'DRAGÓN DE CRISTAL',
-  'VOID MAELSTROM': 'VORÁGINE DEL VACÍO',
+    'Curse': 'Maldición', 'Greed': 'Codicia', 'Wisdom': 'Sabiduría', 'Quicksilver': 'Azogue', 'Marksman': 'Tirador',
 
   'Easy': 'Fácil', 'Normal': 'Normal', 'Nightmare': 'Pesadilla',
 
@@ -967,9 +957,7 @@ de: {
   'Locked characters unlock with account records or gold.': 'Gesperrte Charaktere schaltest du mit Rekorden oder Gold frei.',
   'Everything you earn is permanent — gold is never lost.': 'Alles Verdiente bleibt — Gold geht nie verloren.',
 
-  'Ember': 'Glut', 'Archer': 'Bogenschütze', 'Blademaster': 'Klingenmeister', 'Brawler': 'Schläger', 'Medic': 'Medicus',
-  'Player': 'Spieler',
-  'Balanced starting spirit. Throws sparks.': 'Ausgewogener Startgeist. Wirft Funken.',
+      'Balanced starting spirit. Throws sparks.': 'Ausgewogener Startgeist. Wirft Funken.',
   'Long-range piercing arrows. Strong but slow.': 'Weitreichende Pfeile. Stark, aber langsam.',
   'Wide melee sword arc — mows down crowds in one swing.': 'Weiter Schwertbogen — mäht Horden in einem Schwung nieder.',
   'Huge point-blank fist damage. Armored and tanky.': 'Enormer Faustschaden auf kurze Distanz. Gepanzert und zäh.',
@@ -1113,8 +1101,7 @@ de: {
     'Erscheint mitten im Lauf. Gib Laufgold für mehr Kraft aus; der Rest wird am Ende gutgeschrieben. Die Preise steigen mit der Uhr.',
 
   '💰 TREASURE GOBLIN — catch it!': '💰 SCHATZKOBOLD — fang ihn!',
-  'TREASURE GOBLIN': 'SCHATZKOBOLD',
-  'The treasure escaped!': 'Der Schatz ist entkommen!',
+    'The treasure escaped!': 'Der Schatz ist entkommen!',
   'A fleeing gold goblin. Catch it for a jackpot.': 'Ein fliehender Goldkobold. Fang ihn für den Jackpot.',
   'Monolith shattered — item dropped!': 'Monolith zerbrochen — Gegenstand gefallen!',
   'Break it for items and gold.': 'Zerbrich ihn für Gegenstände und Gold.',
@@ -1157,20 +1144,11 @@ de: {
   'Past this point is legend territory.': 'Ab hier beginnt Legendenland.',
   'LETHAL PHASE': 'TÖDLICHE PHASE', 'END OF ASHES': 'ENDE DER ASCHE', 'APOCALYPSE': 'APOKALYPSE',
 
-  'Shade': 'Schemen', 'Golem': 'Golem', 'Crusher': 'Zermalmer', 'Elite': 'Elite',
-  'Wraith': 'Geist', 'Reaper': 'Schnitter',
-  'chases': 'jagt', 'heavy': 'schwer', 'huge tank': 'riesiger Tank', 'rich loot': 'reiche Beute',
+      'chases': 'jagt', 'heavy': 'schwer', 'huge tank': 'riesiger Tank', 'rich loot': 'reiche Beute',
   '10 min+': '10 Min+', '15 min+': '15 Min+',
-  'SWARMLING': 'SCHWÄRMER', 'CHARGER': 'STÜRMER', 'GOLEM': 'GOLEM', 'JUGGERNAUT': 'ZERMALMER',
-  'SPITTER': 'SPUCKER', 'DARTER': 'PFEILER', 'BOMBER': 'BOMBER', 'SPLITTER': 'TEILER',
-  'SUMMONER': 'BESCHWÖRER', 'HEALER': 'HEILER', 'WRAITH': 'GEIST', 'REAPER': 'SCHNITTER',
+  'GOLEM': 'GOLEM',     'WRAITH': 'GEIST', 'REAPER': 'SCHNITTER',
   'INFERNO': 'INFERNO',
-  'Shielded': 'Geschützt', 'Volatile': 'Instabil', 'Nimble': 'Flink',
-  'Curse': 'Fluch', 'Greed': 'Gier', 'Wisdom': 'Weisheit', 'Quicksilver': 'Quecksilber', 'Marksman': 'Scharfschütze',
-
-  'AMETHYST GOLEM': 'AMETHYST-GOLEM', 'THE GREAT EYE': 'DAS GROSSE AUGE',
-  'SHADE DEVOURER': 'SCHATTENVERSCHLINGER', 'CRYSTAL DRAGON': 'KRISTALLDRACHE',
-  'VOID MAELSTROM': 'LEEREN-MAHLSTROM',
+    'Curse': 'Fluch', 'Greed': 'Gier', 'Wisdom': 'Weisheit', 'Quicksilver': 'Quecksilber', 'Marksman': 'Scharfschütze',
 
   'Easy': 'Leicht', 'Normal': 'Normal', 'Nightmare': 'Albtraum',
 
