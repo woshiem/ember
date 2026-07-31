@@ -533,7 +533,21 @@
     }
   }
 
-  function toast(txt, ok) { toasts.push({ txt, life: 2.2, ok: !!ok }); }
+  const TOAST_MAX = 5;
+  function toast(txt, ok) {
+    // Ayni bildirim tekrar gelirse yeni satir acma; sayaci artir. Yigin da
+    // sinirli: 14 satir ust uste binince ekranin yarisi kapaniyordu.
+    for (let i = toasts.length - 1; i >= 0; i--) {
+      if (toasts[i].raw === txt) {
+        toasts[i].n = (toasts[i].n || 1) + 1;
+        toasts[i].txt = txt + '  x' + toasts[i].n;
+        toasts[i].life = 2.2;
+        return;
+      }
+    }
+    toasts.push({ txt, raw: txt, n: 1, life: 2.2, ok: !!ok });
+    if (toasts.length > TOAST_MAX) toasts.splice(0, toasts.length - TOAST_MAX);
+  }
   // OYUN İÇİ METİN GİRDİSİ — tarayıcı prompt()'u kullanmıyoruz (oyunun dışına çıkarıyor,
   // tam ekranda görünmüyor, bazı tarayıcılarda engelli). Kendi modalımız her yerde çalışır.
   //   filter: her tuş için karakteri dönüştürür/eler (ör. kodu BÜYÜK harfe çevir)
@@ -1192,7 +1206,8 @@
     }
     markItemDrop();
     const id = rollItem();
-    if (id) itemDrops.push({ x, y, id, ph: 0 });
+    if (id && itemDrops.length < DROP_CAP.item) itemDrops.push({ x, y, id, ph: 0 });
+    else if (id) goldDrops.push({ x, y, v: 15, ph: 0 });
     else for (let k = 0; k < 3; k++) goldDrops.push({ x: x + rand(-20, 20), y: y + rand(-20, 20), v: 12 + Math.floor(rand(0, 10)), ph: 0 });
   }
   const randItem = () => rollItem() || Object.keys(ITEM_DEFS)[0];
@@ -1217,13 +1232,19 @@
     for (const k of POWER_KINDS) { r -= (POWER_WEIGHTS[k] || 1); if (r <= 0) return k; }
     return POWER_KINDS[0];
   }
+  const DROP_CAP = { power: 10, item: 12, heart: 30 };
   function dropPower(x, y, kind) {
+    // Tavan EKLEME aninda: toplu olumde (Kul Firtinasi) tek karede 40+ guc
+    // dusuyordu; update() basindaki kirpma bir kare gec kaliyordu.
+    if (powerups.length >= DROP_CAP.power) return;
     kind = kind || rollPower();
     powerups.push({ x, y, kind, ph: 0, ttl: 16 });
   }
   function triggerMagnet() {
     magnetAllT = 3.5; flash = 1; hitStop = Math.max(hitStop, 0.18); addShake(9);
-    for (const m of motes) { const a = Math.atan2(player.y - m.y, player.x - m.x); m.vx = Math.cos(a) * 900; m.vy = Math.sin(a) * 900; }
+    pOut();
+    pIn('kozler');
+    if (dm(32)) for (const m of motes) { const a = Math.atan2(player.y - m.y, player.x - m.x); m.vx = Math.cos(a) * 900; m.vy = Math.sin(a) * 900; }
     SFX.magnet();
   }
   function dropLoot(e) {
@@ -1244,7 +1265,7 @@
     if (e.ghostly) {
       // Kalp artik garanti degil: hayalet baskisi arttigi icin her olumde kalp
       // dusurmek can sorununu tamamen ortadan kaldiriyordu.
-      if (Math.random() < (e.type === 'reaper' ? 0.5 : 0.22)) hearts.push({ x: e.x, y: e.y, ph: 0 });
+      if (hearts.length < DROP_CAP.heart && Math.random() < (e.type === 'reaper' ? 0.5 : 0.22)) hearts.push({ x: e.x, y: e.y, ph: 0 });
       for (let k = 0; k < (e.type === 'reaper' ? 10 : 5); k++) goldDrops.push({ x: e.x + rand(-30, 30), y: e.y + rand(-30, 30), v: 10 + Math.floor(rand(0, 12)), ph: rand(0, TAU) });
       if (Math.random() < 0.35 * luck) dropPower(e.x + rand(-20, 20), e.y);
       if (Math.random() < (e.type === 'reaper' ? 0.30 : 0.12) * luck) dropItemAt(e.x, e.y);
@@ -2913,7 +2934,7 @@
     // TABAN parıltısı — sprite'ın ARKASINDA kalmalı, üstünü yıkamamalı.
     // glow() dışa r*2.4'e kadar taşıyor; sprite yarı-genişliği e.r*1.7 olduğundan
     // yarıçapı 0.5'te tutuyoruz (2.4*0.5 = 1.2 e.r < 1.7 e.r) ve alfayı düşük bırakıyoruz.
-    glow(e.x, e.y + e.r * 0.42, e.r * 0.34, e.color, 0.13 + Math.sin(t * 4 + e.ph) * 0.03);
+    // TABAN PARILTISI artik toplu ciziliyor (bkz. drawEnemyAuras) — burada YOK.
     // BELİRME halkası: ekrana yeni girdi, henüz vurulamaz — oyuncu geldiğini görsün
 
     const asp = im.height / im.width, bw = e.r * 3.4, bh = bw * asp;
@@ -2943,6 +2964,36 @@
     }
     ctx.restore();
     ctx.globalCompositeOperation = 'lighter';
+  }
+  // Tum dusman taban parıltıları: renk renk tek path, tek fill.
+  // (Tek tek glow() cagrisi kare suresinin yarisini yiyordu — olcum yukarida.)
+  const auraBuf = new Map();
+  function drawEnemyAuras() {
+    for (const arr of auraBuf.values()) arr.length = 0;
+    for (const e of enemies) {
+      if (e.boss || !enemyFrame(e, menuT)) continue;
+      const rr = e.r * 0.55;
+      if (e.x + rr < 0 || e.x - rr > W || e.y + rr < 0 || e.y - rr > H) continue;
+      let arr = auraBuf.get(e.color);
+      if (!arr) auraBuf.set(e.color, arr = []);
+      arr.push(e);
+    }
+    const prev = ctx.globalCompositeOperation;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.17;
+    for (const [color, list] of auraBuf) {
+      if (!list.length) continue;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const e of list) {
+        const rr = e.r * 0.55, cy = e.y + e.r * 0.42;
+        ctx.moveTo(e.x + rr, cy);
+        ctx.arc(e.x, cy, rr, 0, TAU);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = prev;
   }
   function drawEnemy(e, t) {
     if (e.boss) { drawBoss(e, t); return; }
@@ -3449,7 +3500,7 @@
     uiButtons = []; uiSliders = [];
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
-    drawBackdrop();
+    pIn('arkaplan'); if (dm(1)) drawBackdrop(); pOut();
 
     const sx = rand(-shake, shake), sy = rand(-shake, shake);
     ctx.save(); ctx.translate(sx, sy);
@@ -3458,7 +3509,7 @@
     ctx.globalAlpha = 1;
 
     const inRun = ['play', 'upgrade', 'over', 'itemswap', 'shop'].includes(state);
-    if (inRun) drawWorld();
+    if (inRun) { pIn('dunya'); drawWorld(); pOut(); }
     ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
 
@@ -3477,7 +3528,7 @@
     else if (state === 'perks') drawPerks();
     else if (state === 'lang') drawLangPick();
     else {
-      drawHUD();
+      pIn('hud'); if (dm(8)) drawHUD(); pOut();
       if (state === 'upgrade') drawUpgrade();
       if (state === 'itemswap') drawItemSwap();
       if (state === 'challenge') drawChallenge();
@@ -3554,8 +3605,24 @@
       glow(mx, my, 4, '#ffe9a8', 0.9);
       ctx.globalCompositeOperation = 'source-over';
     }
+    if (PROF) profN.n++;
   }
 
+  // ---- BOLUM PROFILI ------------------------------------------------------
+  // "Kare nereye gidiyor?" sorusunu tahminle degil olcumle cevaplamak icin.
+  // Kapaliyken tek bir boolean kontrolu disinda maliyeti yok.
+  let PROF = false;
+  // Olcum maskesi: 1=arkaplan 2=dusman 4=parcacik 8=hud 16=mermi 32=koz 64=ganimet
+  let DRAW_MASK = 255;
+  const dm = b => (DRAW_MASK & b) !== 0;
+  const profAcc = {}, profN = { n: 0 };
+  let profT0 = 0, profKey = '';
+  function pIn(k) { if (!PROF) return; profKey = k; profT0 = performance.now(); }
+  function pOut() {
+    if (!PROF || !profKey) return;
+    profAcc[profKey] = (profAcc[profKey] || 0) + (performance.now() - profT0);
+    profKey = '';
+  }
   let SCORCH_TEX = null;
   function scorchTex() {
     if (SCORCH_TEX) return SCORCH_TEX;
@@ -3752,6 +3819,8 @@
         glow(m.x, m.y, 2.5, '#b9ffe4', 0.8);
       }
     }
+    pOut();
+    pIn('girdaplar');
     for (const v of vortices) {
       ctx.strokeStyle = '#b388ff'; ctx.lineWidth = 3;
       for (let i = 0; i < 3; i++) {
@@ -3764,7 +3833,8 @@
     for (const b of ebullets) { glow(b.x, b.y, b.r, '#ff7ab8', 0.9); glow(b.x, b.y, b.r * 0.45, '#ffd0e4', 0.9); }
     // mermiler: iz bırakan kıvılcımlar
     ctx.lineCap = 'round';
-    for (const b of bullets) {
+    pIn('mermiler');
+    if (dm(16)) for (const b of bullets) {
       ctx.strokeStyle = '#bfe4ff'; ctx.lineWidth = 3; ctx.globalAlpha = 0.7;
       ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.03, b.y - b.vy * 0.03); ctx.lineTo(b.x, b.y); ctx.stroke();
       ctx.globalAlpha = 1;
@@ -3807,7 +3877,7 @@
     // Düşmanları source-over çiz: yüzlerce düşman üst üste binince additive glow beyaza patlıyordu.
     // Bu şekilde renkleri/yüzleri korunur; efektler (mermi/parçacık/nova) additive kalır.
     ctx.globalCompositeOperation = 'source-over';
-    for (const e of enemies) drawEnemy(e, menuT);
+    pIn('dusmanlar'); if (dm(2)) { if (!(DRAW_MASK & 256)) drawEnemyAuras(); for (const e of enemies) drawEnemy(e, menuT); } pOut();
     ctx.globalCompositeOperation = 'lighter';
     for (const bb of liveBosses()) {                  // dash hedef çizgisi (telegraph)
       if (bb.mode !== 'tele') continue;
@@ -3837,7 +3907,7 @@
       }
       if (ghostT > 0) glow(player.x, player.y, player.r * 1.9, '#7bf5ff', 0.25);
     }
-    for (const p of particles) glow(p.x, p.y, p.r, p.color, clamp(p.life / p.max, 0, 1));
+    pIn('parcaciklar'); if (dm(4)) for (const p of particles) glow(p.x, p.y, p.r, p.color, clamp(p.life / p.max, 0, 1)); pOut();
 
     // DÜŞMAN CAN BARLARI — sadece SON VURULANLARDA, sonra sönerler.
     // Yoğun sahnede 100+ turuncu çubuk ekranı okunmaz hâle getiriyordu; büyük/elit/hayalet
@@ -5355,6 +5425,15 @@
       rollType() { return pickType(); },
       // olcum: sprite olcek onbellegini ac/kapa
       spriteCache(v) { SPR_ON = !!v; },
+      // olcum: bolum profilini ac/kapa ve oku
+      prof(v) { PROF = !!v; for (const k in profAcc) delete profAcc[k]; profN.n = 0; },
+      drawMask(m) { DRAW_MASK = m === undefined ? 255 : m; return DRAW_MASK; },
+      profRead() {
+        const out = {}, n = Math.max(1, profN.n);
+        for (const k in profAcc) out[k] = +(profAcc[k] / n).toFixed(3);
+        out['_kare'] = profN.n;
+        return out;
+      },
       // test: uyarlanabilir kalite kademesini zorla
       perfLevel(v) { perfLevel = clamp(v | 0, 0, 2); trimEnemies(); return { part: perfPart(), cap: perfEnemyCap() }; },
       // test: belirli tipteki ilk dusmani oldur (ganimet yolu calisir)

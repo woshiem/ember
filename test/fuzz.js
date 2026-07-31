@@ -51,6 +51,31 @@ for (let f = 0; f < FR; f++) {
   if (st.state === 'upgrade' && (!st.choices || st.choices.length === 0)) bildir('kart ekrani BOS acildi @' + st.time.toFixed(0));
   if (E.errors().count > 0) { bildir('CIZIM/SIM HATASI: ' + E.errors().last + ' @' + st.time.toFixed(0)); break; }
 
+  // ---- her 30 karede bir derin kontrol (ucuz kalsin)
+  if (f % 30 === 0) {
+    const pk = E.peekPerf().ek;
+    const suru = E.peek().filter(e => !e.boss && e.type !== 'statue' && e.type !== 'treasure').length;
+    if (suru > 95) bildir('suru tavani asildi @' + st.time.toFixed(0), suru);
+    if (pk.item > 14) bildir('yerdeki item tavani asildi', pk.item);
+    if (pk.kalp > 34) bildir('kalp tavani asildi', pk.kalp);
+    if (pk.guc > 12) bildir('guc tavani asildi', pk.guc);
+    if (pk.mermi > 330) bildir('mermi tavani asildi', pk.mermi);
+    if (pk.koz > 200) bildir('koz tavani asildi', pk.koz);
+    if (pk.toast > 12) bildir('toast birikiyor', pk.toast);
+    if (pk.trCache > 4200) bildir('ceviri onbellegi siziyor', pk.trCache);
+    if (st.merchants > 1) bildir('ayni anda birden fazla tuccar', st.merchants);
+    if ([1, 2, 4, 8].indexOf(st.challengeMul) < 0) bildir('challengeMul bozuk', st.challengeMul);
+    if (st.perfLevel < 0 || st.perfLevel > 2) bildir('perfLevel bozuk', st.perfLevel);
+    // yukseltmeler tavani asmasin
+    for (const k in st.upgrades) {
+      if (!isFinite(st.upgrades[k]) || st.upgrades[k] < 0) bildir('upLvls bozuk: ' + k, st.upgrades[k]);
+    }
+    // konumlar sonlu olmali
+    for (const e of E.peek()) if (!isFinite(e.hp)) bildir('dusman hp NaN: ' + e.type, e.hp);
+    const mp = E.peekMotes();
+    if (!isFinite(mp.oyuncu[0]) || !isFinite(mp.oyuncu[1])) bildir('oyuncu konumu NaN', mp.oyuncu);
+  }
+
   // ---- "oyun ilerlemiyor mu?" kontrolu
   if (st.state === sonDurum && Math.abs(st.time - sonZaman) < 1e-9) takiliKare++; else takiliKare = 0;
   if (takiliKare > 60 * 12 && st.state !== 'over') { bildir('12 sn boyunca ZAMAN ILERLEMEDI, durum=' + st.state); break; }
