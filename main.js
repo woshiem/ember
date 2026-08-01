@@ -7,6 +7,9 @@
   let W = 0, H = 0, bgGrad = null, neb = null, bgCache = null;
   const DPR = Math.min(2, window.devicePixelRatio || 1);
   const TAU = Math.PI * 2;
+  // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
+  // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
+  const VERSION = '1.0.4';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -4155,7 +4158,7 @@
     // sürüm (sağ alt köşe, göze batmadan)
     ctx.textAlign = 'right';
     ctx.fillStyle = '#4a443e'; ctx.font = '400 11px system-ui';
-    ctx.fillText('EMBER v1.0', W - 16, H - 12);
+    ctx.fillText('EMBER v' + VERSION, W - 16, H - 12);
     ctx.textAlign = 'left';
   }
 

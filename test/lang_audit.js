@@ -149,7 +149,7 @@ const bad = [];
 for (const v of seen) {
   if (!/[A-Za-z]{3}/.test(v)) continue;              // saf sayı/simge — çeviri gerekmez
   if (/^\d+ fps$/.test(v)) continue;
-  if (v === 'EMBER v1.0') continue;                  // marka adı — çevrilmez
+  if (/^EMBER v[\d.]+$/.test(v)) continue;            // marka adı + sürüm — çevrilmez
   if (window.EMBER_LANGS.some(l => l.name === v)) continue;   // dil adları kendi dillerinde kalır
   // Özel isimler bilerek İngilizce. Boss barı gibi ek alan hâlleri de sayılır
   // ('AMETHYST GOLEM  1/2').
