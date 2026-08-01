@@ -163,8 +163,10 @@
     bgGrad.addColorStop(0, 'rgba(5,6,10,0.30)');
     bgGrad.addColorStop(1, 'rgba(2,3,6,0.45)');
     bgCache = null;                      // olcu degisti: arka plan onbellegi yeniden uretilecek
-    // faint nebula, pre-rendered once
-    if (W < 2 || H < 2) { neb = null; return; }
+    // faint nebula, pre-rendered once.
+    // NOT: gecersiz olcude nebula SILINMIYOR — eskiden siliniyordu ve pencere
+    // bir an kuculunce arka plan kalici olarak duzlesiyordu.
+    if (W < 2 || H < 2) return;
     neb = document.createElement('canvas');
     neb.width = W; neb.height = H;
     const g = neb.getContext('2d');
@@ -186,24 +188,24 @@
   // Eski "şekil" skinleri (yıldız/kristal vektör karakter) kaldırıldı; artık hepsi aura.
   const SHAPES = [
     { id: 'ember',  name: 'Ember Ring', price: 0,   desc: 'A warm pulsing halo' },
-    { id: 'ring',   name: 'Orbit',      price: 250, desc: 'Three embers circling you' },
-    { id: 'comet',  name: 'Comet',      price: 400, desc: 'A flame trail behind you' },
-    { id: 'runes',  name: 'Runes',      price: 600, desc: 'Ancient runes orbiting you' }
+    { id: 'ring',   name: 'Orbit',      price: 430, desc: 'Three embers circling you' },
+    { id: 'comet',  name: 'Comet',      price: 680, desc: 'A flame trail behind you' },
+    { id: 'runes',  name: 'Runes',      price: 1000, desc: 'Ancient runes orbiting you' }
   ];
   // ── KALICI GÜÇLENDİRMELER (meta ilerleme) — Megabonk/VS'in en önemli eksik parçasıydı:
   // her koşu bir öncekinden biraz daha iyi başlasın diye altınla KALICI güç satın alınır.
   // Fiyat her seviyede artar; etkiler koşu başında applyChar sonrası uygulanır.
   const PERKS = [
-    { id: 'p_hp',    name: 'Thick Shell',   color: '#ff7a9a', max: 8, base: 260, desc: 'Starting health +12',        val: 12,   unit: 'hp' },
-    { id: 'p_dmg',   name: 'Sharp Ember',    color: '#ffb347', max: 8, base: 320, desc: 'All damage +4%',             val: 0.04, unit: '%' },
-    { id: 'p_spd',   name: 'Light Feet',    color: '#7bf5ff', max: 5, base: 300, desc: 'Move speed +3%',          val: 0.03, unit: '%' },
-    { id: 'p_rate',  name: 'Quick Hands',      color: '#c9a7ff', max: 6, base: 360, desc: 'Fire rate +3%',             val: 0.03, unit: '%' },
-    { id: 'p_gold',  name: 'Greedy Soul',   color: '#ffd700', max: 6, base: 280, desc: 'Gold gained +8%',       val: 0.08, unit: '%' },
-    { id: 'p_xp',    name: 'Wise Ember',     color: '#7bffce', max: 6, base: 340, desc: 'XP gained +6%',          val: 0.06, unit: '%' },
-    { id: 'p_armor', name: 'Ash Skin',    color: '#c9d4e8', max: 5, base: 420, desc: 'Damage taken -3%',           val: 0.03, unit: '%' },
-    { id: 'p_luck',  name: 'Lucky Ember',   color: '#a0ff6f', max: 5, base: 380, desc: 'Loot chance +10%',        val: 0.10, unit: '%' },
-    { id: 'p_reroll',name: 'Second Sight',  color: '#7bd8ff', max: 3, base: 520, desc: '+1 free card reroll per run', val: 1, unit: 'x' },
-    { id: 'p_revive',name: 'Rise From Ash', color: '#ff5a4a', max: 1, base: 2000, desc: 'Revive once per run at 50% health', val: 1, unit: 'x' }
+    { id: 'p_hp',    name: 'Thick Shell',   color: '#ff7a9a', max: 8, base: 420, desc: 'Starting health +12',        val: 12,   unit: 'hp' },
+    { id: 'p_dmg',   name: 'Sharp Ember',    color: '#ffb347', max: 8, base: 520, desc: 'All damage +4%',             val: 0.04, unit: '%' },
+    { id: 'p_spd',   name: 'Light Feet',    color: '#7bf5ff', max: 5, base: 480, desc: 'Move speed +3%',          val: 0.03, unit: '%' },
+    { id: 'p_rate',  name: 'Quick Hands',      color: '#c9a7ff', max: 6, base: 580, desc: 'Fire rate +3%',             val: 0.03, unit: '%' },
+    { id: 'p_gold',  name: 'Greedy Soul',   color: '#ffd700', max: 6, base: 460, desc: 'Gold gained +8%',       val: 0.08, unit: '%' },
+    { id: 'p_xp',    name: 'Wise Ember',     color: '#7bffce', max: 6, base: 540, desc: 'XP gained +6%',          val: 0.06, unit: '%' },
+    { id: 'p_armor', name: 'Ash Skin',    color: '#c9d4e8', max: 5, base: 680, desc: 'Damage taken -3%',           val: 0.03, unit: '%' },
+    { id: 'p_luck',  name: 'Lucky Ember',   color: '#a0ff6f', max: 5, base: 620, desc: 'Loot chance +10%',        val: 0.10, unit: '%' },
+    { id: 'p_reroll',name: 'Second Sight',  color: '#7bd8ff', max: 3, base: 850, desc: '+1 free card reroll per run', val: 1, unit: 'x' },
+    { id: 'p_revive',name: 'Rise From Ash', color: '#ff5a4a', max: 1, base: 3200, desc: 'Revive once per run at 50% health', val: 1, unit: 'x' }
   ];
   // perksOff: oyuncu kalıcı güçleri KAPATABİLİR (saf/zorlu koşu için)
   const perkLvl = (id) => (meta.perksOff ? 0 : (meta.perks && meta.perks[id]) || 0);
@@ -212,28 +214,28 @@
   const perkCost = (p) => Math.round(p.base * Math.pow(1.7, perkOwned(p.id)) / 10) * 10;
   const COLORS = [
     { c: '#ffb347', name: 'Classic Gold', price: 0 },
-    { c: '#7bd8ff', name: 'Frost',      price: 150 },
-    { c: '#8aff7b', name: 'Venom',      price: 150 },
-    { c: '#c9a7ff', name: 'Shadow',     price: 200 },
-    { c: '#ff5a5a', name: 'Crimson',    price: 200 },
-    { c: '#ffd700', name: 'Gilded',     price: 500 }
+    { c: '#7bd8ff', name: 'Frost',      price: 260 },
+    { c: '#8aff7b', name: 'Venom',      price: 260 },
+    { c: '#c9a7ff', name: 'Shadow',     price: 340 },
+    { c: '#ff5a5a', name: 'Crimson',    price: 340 },
+    { c: '#ffd700', name: 'Gilded',     price: 850 }
   ];
   const SKILL_DEFS = {
     flash:   { name: 'Blink',         cd: 9,  price: 0,   color: '#ffe9a8', desc: 'Instantly teleport the way you are moving.' },
     ghost:   { name: 'Wind Form',     cd: 16, price: 0,   color: '#7bf5ff', desc: 'Speed up for 4s, leaving a burning trail.' },
-    barrier: { name: 'Ember Guard',   cd: 24, price: 300, color: '#fff3d6', desc: 'Take no damage for 2.5s.' },
-    stasis:  { name: 'Time Freeze',   cd: 28, price: 400, color: '#9fd0ff', desc: 'All enemies freeze for 3s.' },
-    shock:   { name: 'Shockwave',     cd: 12, price: 250, color: '#c9a7ff', desc: 'Blast a damaging knockback wave around you.' },
-    vortex:  { name: 'Black Hole',    cd: 26, price: 500, color: '#b388ff', desc: 'Pull enemies in for 2s, then detonate.' },
-    decoy:   { name: 'Ash Effigy',    cd: 20, price: 350, color: '#ff9a5a', desc: 'Drop a decoy that lures enemies, then explodes.' }
+    barrier: { name: 'Ember Guard',   cd: 24, price: 520, color: '#fff3d6', desc: 'Take no damage for 2.5s.' },
+    stasis:  { name: 'Time Freeze',   cd: 28, price: 680, color: '#9fd0ff', desc: 'All enemies freeze for 3s.' },
+    shock:   { name: 'Shockwave',     cd: 12, price: 430, color: '#c9a7ff', desc: 'Blast a damaging knockback wave around you.' },
+    vortex:  { name: 'Black Hole',    cd: 26, price: 850, color: '#b388ff', desc: 'Pull enemies in for 2s, then detonate.' },
+    decoy:   { name: 'Ash Effigy',    cd: 20, price: 600, color: '#ff9a5a', desc: 'Drop a decoy that lures enemies, then explodes.' }
   };
   // ---- karakterler (sınıflar)
   const CHARS = [
     { id: 'ember',   name: 'Ember',        atk: 'spark', icon: '#ffb347', desc: 'Balanced starting spirit. Throws sparks.', unlock: null, mods: {} },
     { id: 'archer',  name: 'Archer',       atk: 'arrow', icon: '#8aff7b', desc: 'Long-range piercing arrows. Strong but slow.', unlock: null, mods: { dmg: 1.45, rate: 1.12, bspd: 720, blife: 2.2, pierce: 1, hp: 105 } },
     { id: 'sword',   name: 'Blademaster',  atk: 'sword', icon: '#bfe4ff', desc: 'Wide melee sword arc — mows down crowds in one swing.', unlock: null, mods: { dmg: 1.5, rate: 1.6, hp: 115 } },
-    { id: 'brawler', name: 'Brawler',      atk: 'punch', icon: '#ff8a5a', desc: 'Huge point-blank fist damage. Armored and tanky.', unlock: { lvl: 15, gold: 800 }, mods: { dmg: 2.3, rate: 1.35, hp: 150, armor: 0.25, spd: 0.92 } },
-    { id: 'doctor',  name: 'Medic',        atk: 'orb',   icon: '#7bffce', desc: 'Constantly regenerates and steals health on hit.', unlock: { lvl: 25, gold: 1200 }, mods: { dmg: 0.8, regen: 2, ls: 0.06 } }
+    { id: 'brawler', name: 'Brawler',      atk: 'punch', icon: '#ff8a5a', desc: 'Huge point-blank fist damage. Armored and tanky.', unlock: { lvl: 15, gold: 1800 }, mods: { dmg: 2.3, rate: 1.35, hp: 150, armor: 0.25, spd: 0.92 } },
+    { id: 'doctor',  name: 'Medic',        atk: 'orb',   icon: '#7bffce', desc: 'Constantly regenerates and steals health on hit.', unlock: { lvl: 25, gold: 3000 }, mods: { dmg: 0.8, regen: 2, ls: 0.06 } }
   ];
   const charDef = () => CHARS.find(c => c.id === meta.selChar) || CHARS[0];
 
@@ -275,6 +277,9 @@
     toast('🏆 Achievement: ' + tr(a ? a.name : id), true); SFX.lvl();
   }
 
+  // Kayit surumu. Bir alanin ANLAMI degisirse burayi artir ve onar() icine
+  // gecisi yaz — boylece eski kayitlar sessizce bozulmaz.
+  const SAVE_VERSION = 2;
   const META_DEFAULT = () => ({
     name: 'Player', gold: 0,
     chars: ['ember', 'archer', 'sword'], selChar: 'ember', charStats: {},
@@ -284,11 +289,57 @@
     skills: ['flash', 'ghost'], loadout: ['flash', 'ghost'],
     settings: { master: 0.8, music: 0.5, shake: true, fps: false, particles: 'medium', glow: 'high', dmgnum: true },
     stats: { play: 0, games: 0, bestScore: 0, bestTime: 0, bestLevel: 1, kills: 0 },
-    board: [], daily: null, api: null, lang: null
+    board: [], daily: null, api: null, lang: null,
+    v: SAVE_VERSION
   });
+
+  // Kaydi ONARARAK yukle: tipi yanlis ya da sacma her deger varsayilana doner.
+  // Bozuk bir kayit yuzunden oyunun icinde anlasilmaz sekilde bozulmasindansa,
+  // o alani kaybedip calismaya devam etmek her zaman daha iyi.
+  function sayi(v, varsayilan, enAz, enCok) {
+    const n = Number(v);
+    if (!isFinite(n)) return varsayilan;
+    return clamp(Math.floor(n), enAz, enCok);
+  }
+  function dizi(v, varsayilan) { return Array.isArray(v) ? v.filter(x => typeof x === 'string') : varsayilan; }
+
+  function onar(m) {
+    const d = META_DEFAULT();
+    m.gold = sayi(m.gold, 0, 0, 1e12);
+    m.name = (typeof m.name === 'string' && m.name.trim()) ? m.name.slice(0, 16) : d.name;
+    m.chars = dizi(m.chars, d.chars).filter(id => CHARS.some(c => c.id === id));
+    if (!m.chars.length) m.chars = d.chars.slice();
+    if (!m.chars.includes(m.selChar)) m.selChar = m.chars[0];
+    m.shapes = dizi(m.shapes, d.shapes);
+    m.colors = Array.isArray(m.colors) ? m.colors : d.colors;
+    m.skills = dizi(m.skills, d.skills);
+    m.loadout = dizi(m.loadout, d.loadout).slice(0, 2);
+    m.board = Array.isArray(m.board) ? m.board.slice(0, 50) : [];
+    const st = m.stats || {};
+    for (const k of ['play', 'games', 'bestScore', 'bestTime', 'kills']) st[k] = sayi(st[k], 0, 0, 1e12);
+    st.bestLevel = sayi(st.bestLevel, 1, 1, 9999);
+    m.stats = st;
+    const pk = m.perks && typeof m.perks === 'object' ? m.perks : {};
+    for (const k in pk) {
+      const def = PERKS.find(p => p.id === k);
+      if (!def) { delete pk[k]; continue; }
+      pk[k] = sayi(pk[k], 0, 0, def.max);
+    }
+    m.perks = pk;
+    return m;
+  }
+
   let meta = META_DEFAULT();
   try {
-    const m = JSON.parse(localStorage.getItem('ember_meta'));
+    let raw = localStorage.getItem('ember_meta');
+    let m = null;
+    try { m = JSON.parse(raw); } catch (e) { m = null; }
+    // Ana kayit bozuksa YEDEGE dus — ilerleme tek bir kotu yazmayla gitmesin.
+    if (!m || typeof m !== 'object') {
+      try { m = JSON.parse(localStorage.getItem('ember_meta_bak')); } catch (e) { m = null; }
+      if (m) console.warn('EMBER: ana kayit okunamadi, yedekten donuldu');
+    }
+    if (m) m = onar(m);
     if (m) meta = Object.assign(META_DEFAULT(), m, {
       skin: Object.assign(META_DEFAULT().skin, m.skin),
       settings: Object.assign(META_DEFAULT().settings, m.settings),
@@ -306,7 +357,21 @@
     const old = JSON.parse(localStorage.getItem('ember_best'));   // eski sürümden geçiş
     if (old && old.score > meta.stats.bestScore) { meta.stats.bestScore = old.score; meta.stats.bestTime = old.time; }
   } catch (e) {}
-  function saveMeta() { try { localStorage.setItem('ember_meta', JSON.stringify(meta)); } catch (e) {} }
+  // Yazmadan ONCE saglam olan halin yedegini al. Boylece bir yazma yarida
+  // kalir ya da bozulursa, bir sonraki acilista yedekten donulebiliyor.
+  let sonYedek = 0;
+  function saveMeta() {
+    try {
+      const json = JSON.stringify(meta);
+      const now = Date.now();
+      if (now - sonYedek > 30000) {
+        const eski = localStorage.getItem('ember_meta');
+        if (eski) localStorage.setItem('ember_meta_bak', eski);
+        sonYedek = now;
+      }
+      localStorage.setItem('ember_meta', json);
+    } catch (e) {}
+  }
 
   // ---- günlük görevler (özellik 2)
   const DAILY_POOL = [
@@ -693,6 +758,7 @@
         state = d; SFX.ui();
         if (d === 'profile') fetchFriends();
         if (d === 'board' && boardMode === 'global') fetchGlobalBoard();
+        if (d === 'board' && boardMode === 'friends') fetchFriends();
         return;
       case 'menu': return gotoMenu();
       case 'fs': try { const c2 = document.getElementById('game'); if (c2.requestFullscreen) c2.requestFullscreen(); } catch (e) {} return;
@@ -709,7 +775,7 @@
       case 'golive': return ensureOnline();
       case 'retryonline': { probeOnline(true); toast('Checking the server...'); SFX.ui(); return; }
       case 'refr': return (fetchFriends(), toast('Refreshing...'));
-      case 'btab': boardMode = d; if (d === 'global') fetchGlobalBoard(); SFX.ui(); return;
+      case 'btab': boardMode = d; if (d === 'global') fetchGlobalBoard(); if (d === 'friends') fetchFriends(); SFX.ui(); return;
       case 'bsort': boardSort = d; online.board = null; online.boardAt = 0; fetchGlobalBoard(); SFX.ui(); return;
       case 'setlang': { setLang(d); SFX.buy(); toast(langName(d), true); return; }
       case 'langpick': { setLang(d); state = 'menu'; SFX.buy(); return; }
@@ -928,7 +994,7 @@
     if (ls > 0) player.hp = Math.min(player.maxHp, player.hp + total * ls);
   }
   function addDmg(x, y, v, c, big) {
-    if (!meta.settings.dmgnum || dmgNums.length > 60) return;
+    if (!meta.settings.dmgnum || dmgNums.length > 24) return;
     dmgNums.push({ x: x + rand(-8, 8), y: y - 8, v: Math.round(v), life: 0.7, c: c || '#bfe4ff', big: !!big });
   }
   reset();
@@ -979,6 +1045,16 @@
 
   // Sarsıntı tavanı düşük tutulur; yoğun oyunda (yüzlerce kesim/sn) sürekli maxlanıp mide bulandırmasın.
   function addShake(n) { if (meta.settings.shake) shake = Math.min(shake + n, 7); }
+  // İri ölüm vurgusu için soğutma. Sahnede ne kadar çok iri düşman varsa aralık
+  // o kadar uzar — vurgu ancak SEYREK olduğunda vurgudur.
+  let bigFxT = 0, powerFxT = 0;
+  function bigFxHazir() {
+    if (bigFxT > 0) return false;
+    let iri = 0;
+    for (const e of enemies) if (e.r > 22 && e.hp > 0) iri++;
+    bigFxT = clamp(0.9 + iri * 0.22, 0.9, 6);
+    return true;
+  }
 
   // ---- UZAMSAL IZGARA (performans): düşmanları hücrelere böler.
   // Mermi/nova çarpışması artık tüm düşmanları değil, sadece yakın hücredekileri test eder.
@@ -1038,10 +1114,10 @@
   // Zorluk TAMAMEN süreye bağlı (seviye sadece güç kazandırır). İçerik bittikten sonra
   // (yeni düşman/boss/kart kalmayınca) tehdit kademeli olarak acımasızlaşır → ölüm kaçınılmaz.
   // Amaç: "ne kadar dayanabilirsin?" — süre ve skor rekoru kovalamak.
-  const CONTENT_END = 600;                              // 10 dk: tüm düşman tipleri açıldı, tırmanış başlar
+  const CONTENT_END = 480;                              // 8 dk: tüm düşman tipleri açıldı, ÖLÜMCÜL EVRE başlar
   const CHALLENGE_AT = [90, 270, 450];                  // MEYDAN OKUMA sunağı: 1:30, 4:30, 7:30
-  const WRAITH_AT = 600;                                // 10 dk: HAYALET sahneye çıkar (boss'ların yerine)
-  const REAPER_AT = 900;                                // 15 dk: KARA HAYALET — aynı silüet, şeytani hâli
+  const WRAITH_AT = 480;                                // 8 dk: HAYALET sahneye çıkar (boss'ların yerine)
+  const REAPER_AT = 780;                                // 13 dk: KARA HAYALET — aynı silüet, şeytani hâli
   // düşmanların ne zaman devreye gireceği — yavaş ve okunur tempo (eskisi 2. dakikada hepsini açıyordu)
   const ENEMY_DEBUT = [
     { type: 'brute',    at: 45,  name: 'GOLEM',       color: '#b388ff' },
@@ -1054,16 +1130,16 @@
     { type: 'healer',   at: 430, name: 'HEALER',      color: '#7bffce' },
     { type: 'summoner', at: 490, name: 'SUMMONER',    color: '#c98aff' },
     { type: 'juggernaut', at: 550, name: 'JUGGERNAUT',     color: '#ff5a4a' },
-    { type: 'wraith',  at: 600, name: 'WRAITH',       color: '#8fd8ff' },
+    { type: 'wraith',  at: 480, name: 'WRAITH',       color: '#8fd8ff' },
     { type: 'reaper',  at: 900, name: 'REAPER',  color: '#ff3a6a' }
   ];
   // Faz duyuruları: içerik bittikten sonra tırmanışın başladığını oyuncuya bildirir.
   // (Çarpan bu tablodan değil, aşağıdaki sürekli formülden gelir — sonsuza dek artar.)
   const PHASES = [
-    { at: 600,  name: 'LETHAL PHASE',   desc: 'Nothing new arrives now — they just get stronger.', color: '#ff5a4a' },
-    { at: 780,  name: 'APOCALYPSE',        desc: 'The horde is rabid. How long can you last?',              color: '#ff2a1a' },
-    { at: 960,  name: 'INFERNO',       desc: 'Past this point is legend territory.',                     color: '#ffd700' },
-    { at: 1140, name: 'END OF ASHES',  desc: 'Nobody has lasted this long.',                           color: '#ff6ad5' }
+    { at: 480,  name: 'LETHAL PHASE',   desc: 'Nothing new arrives now — they just get stronger.', color: '#ff5a4a' },
+    { at: 660,  name: 'APOCALYPSE',        desc: 'The horde is rabid. How long can you last?',              color: '#ff2a1a' },
+    { at: 840,  name: 'INFERNO',       desc: 'Past this point is legend territory.',                     color: '#ffd700' },
+    { at: 1020, name: 'END OF ASHES',  desc: 'Nobody has lasted this long.',                           color: '#ff6ad5' }
   ];
   // SONSUZ tırmanış: 10. dakikaya kadar 1x, sonrasında her 60 saniyede ~1.5x katlanır.
   // 12dk ≈ 2.3x · 15dk ≈ 7.6x · 20dk ≈ 58x · 25dk ≈ 440x → ölüm er ya da geç kaçınılmaz.
@@ -1191,7 +1267,7 @@
   // Item düşüşleri arasındaki ZORUNLU bekleme. 10dk sonrası hayaletler yığınla
   // ölünce saniyede 5-10 item düşüyor, oyuncu ne aldığını göremiyordu.
   function canDropItem() { return itemDropCd <= 0; }
-  function markItemDrop() { itemDropCd = time >= WRAITH_AT ? 9 : 5; }
+  function markItemDrop() { itemDropCd = time >= WRAITH_AT ? 22 : 6; }
   function rollItem() {
     const ks = Object.keys(ITEM_DEFS);
     const full = runItems.length >= 3;
@@ -1205,14 +1281,14 @@
   function dropItemAt(x, y, force) {
     // Bekleme dolmadiysa item yerine altin ver (oyuncu bos cikmasin).
     if (!force && !canDropItem()) {
-      for (let k = 0; k < 2; k++) goldDrops.push({ x: x + rand(-18, 18), y: y + rand(-18, 18), v: 10 + Math.floor(rand(0, 8)), ph: 0 });
+      for (let k = 0; k < 2; k++) addGold(x + rand(-18, 18), y + rand(-18, 18), 10 + Math.floor(rand(0, 8)));
       return;
     }
     markItemDrop();
     const id = rollItem();
     if (id && itemDrops.length < DROP_CAP.item) itemDrops.push({ x, y, id, ph: 0 });
-    else if (id) goldDrops.push({ x, y, v: 15, ph: 0 });
-    else for (let k = 0; k < 3; k++) goldDrops.push({ x: x + rand(-20, 20), y: y + rand(-20, 20), v: 12 + Math.floor(rand(0, 10)), ph: 0 });
+    else if (id) addGold(x, y, 15);
+    else for (let k = 0; k < 3; k++) addGold(x + rand(-20, 20), y + rand(-20, 20), 12 + Math.floor(rand(0, 10)));
   }
   const randItem = () => rollItem() || Object.keys(ITEM_DEFS)[0];
   // ---- güç düşüşleri (powerup): nadir düşer, anlık büyük etki
@@ -1228,7 +1304,7 @@
     nuke:   { name: 'Ash Storm',      color: '#ff8a3a', banner: '\u2604 ASH STORM!',    apply() { for (const en of enemies) if (!en.boss && en.type !== 'statue') hurtEnemy(en, 1e9, true); addShake(6); flash = 0.6; } }
   };
   // Powerup çekiliş AĞIRLIKLARI — dondurma bilerek çok nadir (oyunu durduruyor gibi hissettiriyor)
-  const POWER_WEIGHTS = { magnet: 26, gold: 22, haste: 16, rage: 14, invuln: 12, nuke: 8, freeze: 2 };
+  const POWER_WEIGHTS = { magnet: 34, nuke: 26, gold: 14, rage: 10, haste: 8, invuln: 7, freeze: 0.05 };
   const POWER_KINDS = Object.keys(POWERUPS);
   function rollPower() {
     let tot = 0; for (const k of POWER_KINDS) tot += POWER_WEIGHTS[k] || 1;
@@ -1237,6 +1313,19 @@
     return POWER_KINDS[0];
   }
   const DROP_CAP = { power: 10, item: 12, heart: 30 };
+  // Yakindaki altini BIRLESTIR (bkz. yukaridaki not). MERGE_R yaricapindaki
+  // bir parca varsa yeni nesne acilmaz, degeri artar.
+  const GOLD_MERGE_R2 = 30 * 30;
+  function addGold(x, y, v, ph) {
+    // Yalnizca SON eklenenlere bak: ayni kesimden gelen parcalar zaten yan yana
+    // dusuyor. Tum diziyi taramak, yogun sahnede her dususte O(n) demekti.
+    const bas = Math.max(0, goldDrops.length - 12);
+    for (let i = goldDrops.length - 1; i >= bas; i--) {
+      const g = goldDrops[i];
+      if (dist2(g.x, g.y, x, y) < GOLD_MERGE_R2) { g.v += v; return; }
+    }
+    goldDrops.push({ x, y, v, ph: ph === undefined ? 0 : ph });
+  }
   function dropPower(x, y, kind) {
     // Tavan EKLEME aninda: toplu olumde (Kul Firtinasi) tek karede 40+ guc
     // dusuyordu; update() basindaki kirpma bir kare gec kaliyordu.
@@ -1260,29 +1349,30 @@
       meta.counters.statues++;
       if (meta.counters.statues >= 5) unlockAch('statue5');
       if (Math.random() < 0.55) dropItemAt(e.x, e.y);          // heykel: artik garanti degil
-      for (let k = 0; k < 5; k++) goldDrops.push({ x: e.x + rand(-24, 24), y: e.y + rand(-24, 24), v: 4 + Math.floor(rand(0, 5)), ph: rand(0, TAU) });
+      for (let k = 0; k < 5; k++) addGold(e.x + rand(-24, 24), e.y + rand(-24, 24), 4 + Math.floor(rand(0, 5)), rand(0, TAU));
       if (Math.random() < 0.16 * luck) dropPower(e.x + 26, e.y);
       toast('Monolith shattered \u2014 item dropped!', true);
       return;
     }
     // HAYALETLER: 10dk sonrası boss yerine geçtikleri için ganimetleri de boss gibi cömert
     if (e.ghostly) {
-      // Kalp artik garanti degil: hayalet baskisi arttigi icin her olumde kalp
-      // dusurmek can sorununu tamamen ortadan kaldiriyordu.
-      if (hearts.length < DROP_CAP.heart && Math.random() < (e.type === 'reaper' ? 0.5 : 0.22)) hearts.push({ x: e.x, y: e.y, ph: 0 });
-      for (let k = 0; k < (e.type === 'reaper' ? 10 : 5); k++) goldDrops.push({ x: e.x + rand(-30, 30), y: e.y + rand(-30, 30), v: 10 + Math.floor(rand(0, 12)), ph: rand(0, TAU) });
-      if (Math.random() < 0.35 * luck) dropPower(e.x + rand(-20, 20), e.y);
-      if (Math.random() < (e.type === 'reaper' ? 0.30 : 0.12) * luck) dropItemAt(e.x, e.y);
+      // Hayaletler olumcul evrenin BASKIN dusmani: saniyede birkaci oluyor.
+      // Eski oranlarla ekran surekli ganimet yagiyordu (her guc alimi ayrica
+      // sarsinti + flash demek). Oranlar buna gore dusuruldu.
+      if (hearts.length < DROP_CAP.heart && Math.random() < (e.type === 'reaper' ? 0.30 : 0.10)) hearts.push({ x: e.x, y: e.y, ph: 0 });
+      for (let k = 0; k < (e.type === 'reaper' ? 5 : 2); k++) addGold(e.x + rand(-30, 30), e.y + rand(-30, 30), 5 + Math.floor(rand(0, 6)), rand(0, TAU));
+      if (Math.random() < 0.07 * luck) dropPower(e.x + rand(-20, 20), e.y);
+      if (Math.random() < (e.type === 'reaper' ? 0.10 : 0.03) * luck) dropItemAt(e.x, e.y);
       return;
     }
     const big = e.type === 'brute' || e.type === 'elite' || e.type === 'juggernaut';
     if (big) {
       if (r < 0.12) hearts.push({ x: e.x, y: e.y, ph: 0 });
-      else if (r < 0.26) goldDrops.push({ x: e.x, y: e.y, v: 8 + Math.floor(rand(0, 8)), ph: 0 });
+      else if (r < 0.26) addGold(e.x, e.y, 8 + Math.floor(rand(0, 8)));
       if (Math.random() < 0.012 * luck) dropPower(e.x, e.y);              // NADİR powerup
       if (e.type === 'elite' && Math.random() < 0.18) dropItemAt(e.x, e.y);
     } else {
-      if (r < 0.03) goldDrops.push({ x: e.x, y: e.y, v: 3 + Math.floor(rand(0, 4)), ph: 0 });
+      if (r < 0.03) addGold(e.x, e.y, 3 + Math.floor(rand(0, 4)));
       if (Math.random() < 0.002 * luck) dropPower(e.x, e.y);             // çok NADİR powerup
     }
   }
@@ -1512,7 +1602,7 @@
     hearts.push({ x: e.x + rand(-30, 30), y: e.y + rand(-30, 30), ph: 0 });
     chests.push({ x: e.x, y: e.y, ph: 0 });
     dropItemAt(e.x + rand(-40, 40), e.y + rand(-40, 40));   // boss ganimeti garanti kalır (nadir ve hak edilmiş)
-    for (let k = 0; k < 6; k++) goldDrops.push({ x: e.x + rand(-40, 40), y: e.y + rand(-40, 40), v: 10 + Math.floor(rand(0, 10)), ph: 0 });
+    for (let k = 0; k < 6; k++) addGold(e.x + rand(-40, 40), e.y + rand(-40, 40), 10 + Math.floor(rand(0, 10)));
     const g = 60 + e.tier * 30;
     goldRun += g;
     toast('+' + g + ' gold \u2014 ' + tr(e.name) + ' defeated!', true);
@@ -1649,7 +1739,7 @@
   const API_URL = () => meta.api || API_FALLBACK;
   // up: null = henuz bilinmiyor, true = sunucu ayakta, false = ulasilamiyor.
   // downAt: en son ne zaman ulasilamadi (kisa sure tekrar deneme yapmamak icin).
-  const online = { board: null, boardAt: 0, friends: null, friendsAt: 0, up: null, downAt: 0, probing: false };
+  const online = { board: null, boardAt: 0, friends: null, friendsAt: 0, up: null, downAt: 0, checkedAt: 0, probing: false };
   const ONLINE_RETRY = 60000;        // ulasilamiyorsa bu sure boyunca tekrar bekletme
   let boardMode = 'local', boardSort = 'score';
   // Free hosting tiers (Render, Railway, Fly) put an idle server to sleep and take
@@ -1692,6 +1782,7 @@
     let r = await apiFetch(p, body, API_TIMEOUT_COLD);
     if (!r) r = await apiFetch(p, body, API_TIMEOUT_COLD);   // tek yeniden deneme
     apiWaking = false;
+    online.checkedAt = Date.now();
     if (r) { apiWarm = true; online.up = true; }
     else { online.up = false; online.downAt = Date.now(); }
     return r;
@@ -1699,12 +1790,17 @@
   // Ucuz durum yoklamasi. Sonuc onbelleklenir; oyuncu "Tekrar dene" ile zorlayabilir.
   function probeOnline(force) {
     if (online.probing) return;
-    if (!force && online.up !== null && Date.now() - online.downAt < ONLINE_RETRY) return;
-    if (force) { online.up = null; online.downAt = 0; apiWarm = false; apiWaking = false; }
+    // DIKKAT: burada `downAt` degil `checkedAt` kullanilmali. Yalnizca downAt'e
+    // bakinca BASARILI yoklamadan sonra downAt 0 kaliyor, kosul hep yanlis
+    // oluyor ve ekran her karede yeniden yokluyordu -> saniyede onlarca istek
+    // -> sunucunun hiz sinirinda 429 -> "cevrimici kapali". Sunucu calisirken.
+    if (!force && online.up !== null && Date.now() - online.checkedAt < ONLINE_RETRY) return;
+    if (force) { online.up = null; online.checkedAt = 0; online.downAt = 0; apiWarm = false; apiWaking = false; }
     online.probing = true;
     apiCall('/health').then(r => {
       online.probing = false;
       online.up = !!r;
+      online.checkedAt = Date.now();
       if (!r) online.downAt = Date.now();
     });
   }
@@ -1751,8 +1847,13 @@
       });
   }
 
+  // Kosu sonu odulu. Skor katkisi ALT-DOGRUSAL: skor gec oyunda ustel buyudugu
+  // icin dogrusal cevrim 15. dakikada 250 bin altin uretiyordu.
+  function runPayout(gr, sc) {
+    return Math.round(gr * 0.5 + Math.pow(Math.max(0, sc), 0.55));
+  }
   function endRun() {
-    korGained = goldRun + Math.floor(score / 40);
+    korGained = runPayout(goldRun, score);
     meta.gold += korGained;
     if (meta.gold >= 2000) unlockAch('rich');
     const st = meta.stats;
@@ -1871,8 +1972,11 @@
     if (ebullets.length > 220) ebullets.splice(0, ebullets.length - 220);
     if (particles.length > 200) particles.splice(0, particles.length - 200);
     if (novas.length > 16) novas.splice(0, novas.length - 16);
-    if (goldDrops.length > 120) goldDrops.splice(0, goldDrops.length - 120);
-    if (dmgNums.length > 50) dmgNums.splice(0, dmgNums.length - 50);
+    // Yerdeki altin zaten miknatisla kendiliginden toplaniyor; 120 tanesi ekranda
+    // parlayan gorsel gurultuden ve bosa cizimden baska bir sey degildi.
+    if (goldDrops.length > 60) goldDrops.splice(0, goldDrops.length - 60);
+    // Hasar sayilari fillText: yogun sahnede 50 metin/kare pahali ve okunmuyor.
+    if (dmgNums.length > 24) dmgNums.splice(0, dmgNums.length - 24);
     if (rings.length > 24) rings.splice(0, rings.length - 24);
     // Yerdeki ganimet dizilerinin ÜST SINIRI yoktu: 10dk sonrası hayalet sürüsü
     // ölürken saniyede onlarca item/kalp birikiyor, hem ekran hem kare süresi doluyordu.
@@ -1883,6 +1987,8 @@
     while (motes.length > 180) { xp += motes[0].val; motes.shift(); }   // fazlası oto-toplanır (XP kaybı yok)
 
     if (itemDropCd > 0) itemDropCd -= dt;
+    if (bigFxT > 0) bigFxT -= dt;
+    if (powerFxT > 0) powerFxT -= dt;
     // L BASILI TUT → koşuyu bırak, ana menüye dön (1.2 sn; yanlışlıkla basmayı önler)
     if (keys['l']) {
       quitHold += dt;
@@ -2312,8 +2418,12 @@
         // yoğun oyunda taşmayı önlemek için: az parçacık, büyük düşmanlarda hafif sarsıntı
         const big = e.r > 22;
         addParticles(e.x, e.y, e.color, big ? 16 : enemies.length > 90 ? 4 : 8, big ? 240 : 200);
-        if (big) { addShake(3); hitStop = Math.max(hitStop, 0.11); ring(e.x, e.y, e.r * 4, '#fff3d6', 4, 700); }   // iri ölümde şok dalgası + daha vurucu
-        else if (enemies.length < 70) ring(e.x, e.y, e.r * 2.4, e.color, 2, 520);                                  // normal ölümde küçük halka (yoğunlukta kapalı)
+        // İRİ ÖLÜM VURGUSU — ağır çekim + sarsıntı + halka. SOĞUTMALI:
+        // 10dk sonrası baskın düşman hayalet ve hepsi "iri", saniyede birkaçı
+        // ölüyordu; hitStop hiç bitmeyip oyun sürekli %15 hızda kalıyor ve ekran
+        // durmadan sarsılıyordu (oyuncuya "kasma" olarak geliyordu).
+        if (big && bigFxHazir()) { addShake(3); hitStop = Math.max(hitStop, 0.11); ring(e.x, e.y, e.r * 4, '#fff3d6', 4, 700); }
+        else if (!big && enemies.length < 70) ring(e.x, e.y, e.r * 2.4, e.color, 2, 520);                          // normal ölümde küçük halka (yoğunlukta kapalı)
         // bölünen düşman: iki küçük çocuk (özellik 7)
         if (e.type === 'splitter' && (e.gen || 0) < 1) {
           spawnSplit(e.x - 12, e.y, 1); spawnSplit(e.x + 12, e.y, 1);
@@ -2330,7 +2440,7 @@
           chests.push({ x: e.x, y: e.y, ph: 0 });
           dropItemAt(e.x + rand(-30, 30), e.y);
           hearts.push({ x: e.x + rand(-30, 30), y: e.y, ph: 0 });
-          for (let k = 0; k < 12; k++) goldDrops.push({ x: e.x + rand(-40, 40), y: e.y + rand(-40, 40), v: 10 + Math.floor(rand(0, 12)), ph: 0 });
+          for (let k = 0; k < 12; k++) addGold(e.x + rand(-40, 40), e.y + rand(-40, 40), 10 + Math.floor(rand(0, 12)));
           SFX.milestone();
         }
         // patlayıcı elit: ölünce nova (özellik 6)
@@ -2426,7 +2536,9 @@
         const def = POWERUPS[pu.kind];
         powerups.splice(i, 1);
         def.apply();
-        showBanner(def.banner, def.color); flash = Math.max(flash, 0.5); addShake(6);
+        // Pes pese guc alinca ekran titriyordu; sarsinti/flash sogutmali.
+      showBanner(def.banner, def.color);
+      if (powerFxT <= 0) { flash = Math.max(flash, 0.5); addShake(6); powerFxT = 1.6; }
         if (pu.kind !== 'magnet') SFX.milestone();
         addParticles(player.x, player.y, def.color, 18, 220);
       }
@@ -3501,10 +3613,15 @@
   // =====================================================================
   // Statik arka plan katmani (gradyan + bg.jpg + nebula) TEK dokuda toplanir.
   // bg.jpg gec yuklenebilir; yuklendiginde onbellek bir kez daha uretilir.
-  let bgCacheHadImg = false;
+  let bgCacheKey = '';
   function drawBackdrop() {
     if (W < 2 || H < 2) return;
-    if (bgCache && bgCacheHadImg === !!IMG.bg) {
+    // Onbellek anahtari OLCULERI ve KATMANLARI da icermeli. Eskiden yalnizca
+    // IMG.bg'nin varligina bakiyordu: pencere bir an kuculup resize() `neb`i
+    // null yaparsa onbellek nebulasiz uretiliyor ve bir daha yenilenmiyordu —
+    // arka plan kosunun sonuna kadar duz/gri kaliyordu.
+    const key = Math.round(W) + 'x' + Math.round(H) + '|' + (IMG.bg ? 'i' : '-') + '|' + (neb ? 'n' : '-');
+    if (bgCache && bgCacheKey === key) {
       try { ctx.drawImage(bgCache, 0, 0, W, H); return; } catch (e) { bgCache = null; }
     }
     const c = document.createElement('canvas');
@@ -3517,7 +3634,7 @@
       try { g.drawImage(neb, 0, 0); } catch (e) {}
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     }
-    bgCache = c; bgCacheHadImg = !!IMG.bg;
+    bgCache = c; bgCacheKey = key;
     try { ctx.drawImage(bgCache, 0, 0, W, H); } catch (e) {}
   }
   function draw() {
@@ -4263,7 +4380,7 @@
           ctx.fillText(fr[i].name + ' — ' + (fr[i].best || 0), fx2, fy + 62);
           fx2 += (pw - 360) / 4;
         }
-        if (fr.length > 4) { ctx.fillStyle = '#7f93b8'; ctx.fillText('+' + (fr.length - 4) + ' daha', fx2, fy + 62); }
+        if (fr.length > 4) { ctx.fillStyle = '#7f93b8'; ctx.fillText('+' + (fr.length - 4) + ' more \u2014 see Leaderboard', fx2, fy + 62); }
       }
       button(gx + 16, fy + 106, 130, 32, 'Add Friend', 'addfriend', null, '#7bd8ff');
       button(gx + 156, fy + 106, 100, 32, 'Refresh', 'refr', null, '#9fb2d6');
@@ -4866,10 +4983,55 @@
 
   function drawBoard() {
     const { px, py, pw } = panel('LEADERBOARD');
-    button(W / 2 - 150, py + 50, 140, 32, 'Local', 'btab', 'local', boardMode === 'local' ? '#ffb347' : '#5a6b8c');
-    button(W / 2 + 10, py + 50, 140, 32, 'Global', 'btab', 'global', boardMode === 'global' ? '#ffb347' : '#5a6b8c');
+    button(W / 2 - 230, py + 50, 140, 32, 'Local', 'btab', 'local', boardMode === 'local' ? '#ffb347' : '#5a6b8c');
+    button(W / 2 - 70, py + 50, 140, 32, 'Global', 'btab', 'global', boardMode === 'global' ? '#ffb347' : '#5a6b8c');
+    button(W / 2 + 90, py + 50, 140, 32, 'Friends', 'btab', 'friends', boardMode === 'friends' ? '#ffb347' : '#5a6b8c');
     const gx = px + 40, gw = pw - 80;
     let y = py + 112;
+    if (boardMode === 'friends') {
+      ctx.textAlign = 'center'; ctx.fillStyle = '#5a6b8c'; ctx.font = '500 15px system-ui';
+      probeOnline(false);
+      if (online.up === false) { ctx.fillText('Online features are unavailable right now', W / 2, y + 60); ctx.textAlign = 'left'; return; }
+      if (!meta.online) { ctx.fillText('Create an online profile from the Profile screen first.', W / 2, y + 60); ctx.textAlign = 'left'; return; }
+      const fr = online.friends;
+      if (!fr) { ctx.fillText(online.friendsAt ? 'Online features are unavailable right now' : 'Loading friends...', W / 2, y + 60); ctx.textAlign = 'left'; return; }
+
+      // KENDINI de listeye kat: arkadas listesinin anlami "ben neredeyim?".
+      const ben = { name: meta.name, best: (meta.stats && meta.stats.bestScore) || 0,
+        time: (meta.stats && meta.stats.bestTime) || 0, code: meta.online.code, ben: true };
+      const list = fr.map(f => ({ name: f.name, best: f.best || 0, time: f.time || 0, code: f.code }))
+        .concat([ben]).sort((a, b) => b.best - a.best);
+
+      ctx.textAlign = 'center'; ctx.fillStyle = '#7bffce'; ctx.font = '600 13px system-ui';
+      ctx.fillText('Your friend code: ' + meta.online.code, W / 2, y - 14);
+      if (fr.length === 0) {
+        ctx.fillStyle = '#5a6b8c'; ctx.font = '500 15px system-ui';
+        ctx.fillText('No friends yet \u2014 share your code!', W / 2, y + 60);
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#7f93b8'; ctx.font = '600 12px system-ui';
+      ctx.fillText('#', gx, y); ctx.fillText('Name', gx + 46, y);
+      ctx.fillText('Score', gx + gw * 0.44, y); ctx.fillText('Time', gx + gw * 0.62, y);
+      ctx.fillText('Code', gx + gw * 0.80, y);
+      y += 12;
+      for (let i = 0; i < Math.min(list.length, 10); i++) {
+        const r = list[i], ry = y + 10 + i * 34;
+        ctx.fillStyle = r.ben ? 'rgba(123,255,206,0.10)' : (i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.015)');
+        roundRect(gx - 12, ry - 4, gw + 24, 30, 8); ctx.fill();
+        ctx.fillStyle = i === 0 ? '#ffd700' : i === 1 ? '#c0d0e8' : i === 2 ? '#cd9a62' : '#7f93b8';
+        ctx.font = '700 14px system-ui';
+        ctx.fillText('' + (i + 1), gx, ry + 16);
+        ctx.fillStyle = r.ben ? '#7bffce' : '#eaf1ff'; ctx.font = '600 14px system-ui';
+        ctx.fillText(r.name, gx + 46, ry + 16);
+        ctx.fillStyle = '#ffb347'; ctx.fillText('' + r.best, gx + gw * 0.44, ry + 16);
+        ctx.fillStyle = '#9fb2d6'; ctx.font = '500 13px system-ui';
+        ctx.fillText(fmtTime(r.time), gx + gw * 0.62, ry + 16);
+        ctx.fillStyle = '#5a6b8c'; ctx.fillText(r.code || '\u2014', gx + gw * 0.80, ry + 16);
+      }
+      button(W / 2 - 150, py + 50 + 300, 140, 32, 'Add Friend', 'addfriend', null, '#7bd8ff');
+      button(W / 2 + 10, py + 50 + 300, 140, 32, 'Refresh', 'refr', null, '#9fb2d6');
+      return;
+    }
     if (boardMode === 'global') {
       // Survival time is the game's real metric, so the global board can rank by it.
       button(W / 2 - 150, py + 88, 140, 26, 'By score', 'bsort', 'score', boardSort === 'score' ? '#7bffce' : '#5a6b8c');
@@ -5461,6 +5623,10 @@
       bossCount() { return liveBosses().length; },
       // test: tur dagilimini olc (spawn etmeden)
       rollType() { return pickType(); },
+      // test: guc dagilimini olc (dusurmeden)
+      rollPower() { return rollPower(); },
+      // test: kosu sonu odul egrisi
+      payout(gr, sc) { return runPayout(gr, sc); },
       // olcum: sprite olcek onbellegini ac/kapa
       spriteCache(v) { SPR_ON = !!v; },
       // olcum: bolum profilini ac/kapa ve oku

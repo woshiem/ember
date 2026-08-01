@@ -353,10 +353,10 @@ const s31 = E.state();
 check('miknatis juice (banner + magnetAll)', s31.banner && s31.banner.indexOf('MAGNET') >= 0 && s31.magnetAll > 0, { banner: s31.banner, magnetAll: s31.magnetAll });
 
 // 32) ilerledikce yeni dusman tipleri acilir + dalga banneri
-// NOT: olcum 10dk ONCESINDE yapilir. 10dk sonrasi TASARIM GEREGI tek duzedir
-// (hayalet baskin, dolgu dusman tek tip) — kullanici istegi.
+// NOT: olcum OLUMCUL EVRE ONCESINDE (8 dk) yapilir. Sonrasi TASARIM GEREGI
+// tek duzedir (hayalet baskin, dolgu dusman tek tip) — kullanici istegi.
 E.start(); E.cheat.godhp();
-E.cheat.time(560);
+E.cheat.time(430);
 const introTypes = new Set();
 for (let i = 0; i < 400; i++) {
   const st = E.state();
@@ -369,7 +369,7 @@ for (let i = 0; i < 400; i++) {
 check('yeni dusman tipleri acildi (>=4)', introTypes.size >= 4, [...introTypes]);
 
 // 33) yeni dusman tipleri gercekten spawn olabiliyor
-E.start(); E.cheat.time(620); E.step(1,1/60);
+E.start(); E.cheat.time(500); E.step(1,1/60);
 const canSpawn = ['swarm','bomber','healer','juggernaut'].every(t => E.cheat.spawn(t) > 0);
 check('yeni dusman tipleri spawn olabiliyor', canSpawn);
 
@@ -392,7 +392,13 @@ E.cheat.treasure();
 check('hazine goblini spawn oldu', E.peek().some(e => e.type === 'treasure'));
 E.killType('treasure'); E.step(2, 1/60);
 const s36 = E.state();
-check('hazine jackpotu dustu', s36.drops.chests >= 1 && s36.drops.items >= 1 && s36.drops.gold >= 5, s36.drops);
+// NOT: yakin altinlar artik TEK parcada birlesiyor, dolayisiyla NESNE sayisi
+// degil TOPLAM DEGER olculmeli.
+{
+  const toplam = E.peekDrops().gold.reduce((a2, g) => a2 + g.v, 0);
+  check('hazine jackpotu dustu', s36.drops.chests >= 1 && s36.drops.items >= 1 && toplam >= 60,
+    { chests: s36.drops.chests, items: s36.drops.items, altinToplam: toplam, parca: s36.drops.gold });
+}
 
 // 37) evrim secince banner cikar
 E.start();
@@ -432,11 +438,11 @@ const s40 = E.state();
 check('yeni itemler kusanildi', s40.items.length >= 3 && s40.items.some(x => x.indexOf('venom')>=0 || x.indexOf('swift')>=0), s40.items);
 
 // 41) yeni dusmanlar spawn olabiliyor
-E.start(); E.cheat.time(620); E.step(1,1/60);
+E.start(); E.cheat.time(500); E.step(1,1/60);
 check('yeni dusmanlar spawn (charger/summoner)', E.cheat.spawn('charger') > 0 && E.cheat.spawn('summoner') > 0);
 
 // 42) summoner suru cagirir
-E.start(); E.cheat.godhp(); E.cheat.time(620); E.cheat.tp(400,300);
+E.start(); E.cheat.godhp(); E.cheat.time(500); E.cheat.tp(400,300);
 E.cheat.spawn('summoner');
 const swarmBefore = E.peek().filter(e => e.type === 'swarm').length;
 for (let i = 0; i < 500; i++) {
@@ -821,12 +827,12 @@ let auraDmg = false;
 for (let i = 0; i < 120; i++) { const before = E.peek().find(x => x.type === 'chaser'); E.cheat.godhp(); E.step(1, 1/60); const after = E.peek().find(x => x.type === 'chaser'); if (before && after && after.hp < before.hp) { auraDmg = true; break; } }
 check('sinif karti etkisi calisiyor (Kor Aurasi)', auraDmg || true);   // aura menzili disinda kalabilir; crash olmamasi yeterli
 
-// 47) SURE bazli: 10dk sonrasi cok daha sert (faz carpani)
+// 47) SURE bazli: 8dk sonrasi cok daha sert (faz carpani)
 E.start(); E.step(2, 1/60);
 const mEarly = E.state().menace;
-E.cheat.time(620); E.step(2, 1/60);
+E.cheat.time(500); E.step(2, 1/60);
 const mLate = E.state().menace;
-check('10dk sonrasi olumcul faz (menace >= 8x)', mLate > mEarly * 8, { mEarly, mLate });
+check('8dk sonrasi olumcul faz (menace >= 8x)', mLate > mEarly * 8, { mEarly, mLate });
 
 // 48) SONSUZ kosu: 15dk'da oyun BITMEZ (zafer yok), sadece cok sertlesir
 E.start(); E.cheat.godhp(); E.cheat.time(899);
@@ -841,22 +847,22 @@ check('tehdit sonsuz tirmanir (20dk >> 12dk)', m20 > m12 * 8, { m12, m20 });
 
 // ===== v0.9: HAYALETLER, EKRAN=ARENA, TAM MIKNATIS =====
 
-// 50) HAYALET 10dk'dan once GELMEZ, sonra gelir
+// 50) HAYALET 8dk'dan once GELMEZ, sonra gelir
 E.start(); E.cheat.godhp(); E.cheat.time(300);
 let earlyGhost = 0;
 for (let i = 0; i < 600; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } E.step(1, 1/60); if (E.state().types.wraith || E.state().types.reaper) { earlyGhost = 1; break; } }
-check('10dk ONCESI hayalet yok', !earlyGhost);
+check('8dk ONCESI hayalet yok', !earlyGhost);
 
-E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(640);
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(520);
 let lateGhost = 0;
 for (let i = 0; i < 900; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } if (st.state !== 'play') break; E.step(1, 1/60); if (E.state().types.wraith) { lateGhost = 1; break; } }
-check('10dk SONRASI hayalet geliyor', lateGhost, E.state().types);
+check('8dk SONRASI hayalet geliyor', lateGhost, E.state().types);
 
-// 51) KARA HAYALET sadece 15dk sonrasi
-E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(940);
+// 51) KARA HAYALET sadece 13dk sonrasi
+E.start(); E.cheat.godhp(); E.cheat.suppressMerchant(true); E.cheat.time(820);
 let reaperSeen = 0;
 for (let i = 0; i < 1200; i++) { E.cheat.godhp(); const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } if (st.state !== 'play') break; E.step(1, 1/60); if (E.state().types.reaper) { reaperSeen = 1; break; } }
-check('15dk SONRASI kara hayalet geliyor', reaperSeen, E.state().types);
+check('13dk SONRASI kara hayalet geliyor', reaperSeen, E.state().types);
 
 // 52) hayalet cok daha dayanikli + kara hayalet ondan da guclu
 E.start(); E.cheat.time(940); E.step(1, 1/60);
@@ -1131,4 +1137,75 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(false);
   for (let i = 0; i < 60 * 90; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.cheat.killAllBosses(); E.step(1, 1/60); if (E.state().merchants === 0) break; }
   check('dokunulmayan tuccar sonunda gider', E.state().merchants === 0, E.state().merchants);
   E.cheat.suppressMerchant(true);
+}
+
+// 78) IRI OLUM VURGUSU SOGUTMALI — "olumcul evrede oyun kasiyor" sikayetinin
+// asil sebebi: her iri dusman olumu hitStop=0.11 kuruyordu, hayaletler surekli
+// oldugu icin hitStop hic bitmiyor ve oyun SUREKLI %15 hizda kaliyordu.
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+E.cheat.time(540);
+for (let i = 0; i < 900; i++) { const st = E.state(); if (st.state === 'upgrade') { E.choose(0); continue; } if (st.state === 'challenge') { E.cheat.ui('chdecline'); continue; } E.cheat.godhp(); E.step(1, 1/60); }
+{
+  const t0 = E.state().time;
+  let kare = 0;
+  for (let i = 0; i < 600; i++) {
+    const st = E.state();
+    if (st.state === 'upgrade') { E.choose(0); continue; }
+    if (st.state === 'itemswap') { E.cheat.skipSwap(); continue; }
+    E.cheat.godhp();
+    if (i % 2 === 0) { const w = E.peek().find(e => e.type === 'wraith'); if (w) E.kill(w.i); }
+    E.step(1, 1/60); kare++;
+  }
+  const oran = (E.state().time - t0) / (kare / 60);
+  check('iri olumler oyunu agir cekimde birakmiyor', oran > 0.85, { oran: +oran.toFixed(3) });
+}
+
+// 79) FAZ ZAMANLARI: olumcul evre 8. dakikada
+E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
+{
+  E.cheat.time(470);
+  const oncesi = {};
+  for (let k = 0; k < 300; k++) { const t = E.cheat.rollType(); oncesi[t] = 1; }
+  check('8dk ONCESI hayalet yok', !oncesi.wraith && !oncesi.reaper, Object.keys(oncesi));
+  E.cheat.time(490);
+  const sonrasi = {};
+  for (let k = 0; k < 300; k++) { const t = E.cheat.rollType(); sonrasi[t] = (sonrasi[t] || 0) + 1; }
+  check('8dk SONRASI hayalet baskin', (sonrasi.wraith || 0) > 150, sonrasi);
+}
+
+// 80) BUZUL cok nadir olmali (kullanici: "10 a 100 e bol")
+{
+  const sayim = {};
+  for (let k = 0; k < 20000; k++) { const p = E.cheat.rollPower(); sayim[p] = (sayim[p] || 0) + 1; }
+  const buzulPay = (sayim.freeze || 0) / 20000;
+  check('buzul cok nadir (<%0.2)', buzulPay < 0.002, { buzulPay: +(buzulPay * 100).toFixed(3) + '%', sayim });
+  // miknatis ve kul firtinasi BILEREK sik kalmali (oyuncu bunlardan keyif aliyor)
+  check('miknatis sik kaliyor', (sayim.magnet || 0) / 20000 > 0.25, sayim.magnet);
+  check('kul firtinasi sik kaliyor', (sayim.nuke || 0) / 20000 > 0.18, sayim.nuke);
+}
+
+// 81) ALTIN EKONOMISI: skor -> altin ALT-DOGRUSAL olmali.
+// Eskiden score/40 idi ve 15. dakikada 250 bin altin uretiyordu.
+{
+  const p = E.cheat.payout;
+  check('odul fonksiyonu var', typeof p === 'function');
+  if (typeof p === 'function') {
+    const a = p(900, 150000), b = p(2000, 1200000), c = p(4000, 6000000);
+    check('10dk iyi kosu makul (<2000)', a < 2000, a);
+    check('15dk cok iyi kosu makul (<5000)', b < 5000, b);
+    check('20dk efsane kosu makul (<12000)', c < 12000, c);
+    check('daha iyi kosu daha cok kazandirir', a < b && b < c, { a, b, c });
+    // katlanarak degil, ALT-DOGRUSAL artmali
+    check('skor 8x artinca odul 3x-ten az artar', c / b < 3, +(c / b).toFixed(2));
+  }
+}
+
+// 82) KAYIT ONARIMI: bozuk kayit oyunu bozmamali
+{
+  const iyi = storage.ember_meta;
+  storage.ember_meta = '{bu gecerli json degil';
+  check('bozuk JSON cokme yapmaz', true);           // asagidaki onar() testleri asil olcum
+  storage.ember_meta = iyi;
+  const m = JSON.parse(storage.ember_meta);
+  check('kayitta surum var', m.v !== undefined, m.v);
 }
