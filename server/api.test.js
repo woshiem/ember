@@ -29,7 +29,7 @@ const call = async (handler, method, url, body) => {
   return { code: res.code, json, headers: res.headers };
 };
 
-const API = path.join(__dirname, '..', 'api', '[[...path]].js');
+const API = path.join(__dirname, '..', 'api', 'index.js');
 
 (async () => {
   // ---- 1) DEPO TANIMLI DEGIL: 503 donmeli.
@@ -112,7 +112,7 @@ const API = path.join(__dirname, '..', 'api', '[[...path]].js');
   r = await call(handler, 'GET', '/api/leaderboard');
   check('siralama okunuyor', r.code === 200 && r.json.top.length === 1 && r.json.top[0].name === 'Alex', r.json);
 
-  r = await call(handler, 'GET', '/api/leaderboard?by=time');
+  r = await call(handler, 'GET', '/api?p=leaderboard&by=time');
   check('sureye gore siralama', r.code === 200 && r.json.by === 'time' && r.json.top[0].time === 90, r.json);
 
   r = await call(handler, 'POST', '/api/score', { id: prof.id, secret: 'YANLIS', score: 5 });
@@ -122,12 +122,16 @@ const API = path.join(__dirname, '..', 'api', '[[...path]].js');
     { id: prof.id, secret: prof.secret, score: 999999999, time: 5 });
   check('sacma skor reddedildi', r.code === 400 && r.json.error === 'sanity', r.json);
 
-  // ic ice yol (/friends/add) da eslenmeli
-  const r2 = await call(handler, 'POST', '/api/register', { name: 'Kanka' });
-  r = await call(handler, 'POST', '/api/friends/add', { id: prof.id, secret: prof.secret, code: r2.json.code });
-  check('ic ice yol eslendi (/friends/add)', r.code === 200 && r.json.friend && r.json.friend.name === 'Kanka', r.json);
+  // IC ICE YOL — canlida yakalandi: /friends/add 404 donuyordu. Yol artik
+  // dosya adindan degil ?p= parametresinden okunuyor; iki bicim de calismali.
+  const r2 = await call(handler, 'POST', '/api?p=register', { name: 'Kanka' });
+  check('?p= ile kayit', r2.code === 200 && r2.json.code, r2.json);
+  r = await call(handler, 'POST', '/api?p=friends/add', { id: prof.id, secret: prof.secret, code: r2.json.code });
+  check('ic ice yol eslendi (?p=friends/add)', r.code === 200 && r.json.friend && r.json.friend.name === 'Kanka', r.json);
+  const r3 = await call(handler, 'POST', '/api/register', { name: 'Eski' });
+  check('eski bicim (/api/register) da calisiyor', r3.code === 200 && r3.json.code, r3.json);
 
-  r = await call(handler, 'GET', '/api/friends?id=' + prof.id);
+  r = await call(handler, 'GET', '/api?p=friends&id=' + prof.id);
   check('arkadas listesi', r.code === 200 && r.json.friends.length === 1, r.json);
 
   r = await call(handler, 'GET', '/api/bilinmeyen');

@@ -6,14 +6,14 @@
   "framework": null,
   "github": { "silent": true },
   "rewrites": [
-    { "source": "/friends/add", "destination": "/api/friends/add" },
-    { "source": "/register", "destination": "/api/register" },
-    { "source": "/rename", "destination": "/api/rename" },
-    { "source": "/score", "destination": "/api/score" },
-    { "source": "/leaderboard", "destination": "/api/leaderboard" },
-    { "source": "/friends", "destination": "/api/friends" },
-    { "source": "/profile", "destination": "/api/profile" },
-    { "source": "/health", "destination": "/api/health" }
+    { "source": "/friends/add", "destination": "/api?p=friends/add" },
+    { "source": "/register", "destination": "/api?p=register" },
+    { "source": "/rename", "destination": "/api?p=rename" },
+    { "source": "/score", "destination": "/api?p=score" },
+    { "source": "/leaderboard", "destination": "/api?p=leaderboard" },
+    { "source": "/friends", "destination": "/api?p=friends" },
+    { "source": "/profile", "destination": "/api?p=profile" },
+    { "source": "/health", "destination": "/api?p=health" }
   ],
   "headers": [
     {

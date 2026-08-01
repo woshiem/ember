@@ -47,8 +47,11 @@ module.exports = async function handler(req, res) {
   if (!HAS_STORE) return done(503, { error: 'storage not configured' });
 
   const u = new URL(req.url, 'http://x');
-  // vercel.json yollari /api/... altina yaziyor; core duz yollari bekliyor.
-  const pathname = u.pathname.replace(/^\/api/, '') || '/';
+  // Yol ?p= ile geliyor (vercel.json rewrite'i ekliyor). Once dosya adindan
+  // okunuyordu ama IC ICE yol (/friends/add) Vercel'in api/ yonlendirmesiyle
+  // eslesmiyor ve 404 donuyordu; tek segmentli yollar calisirken o calismiyordu.
+  const p = u.searchParams.get('p');
+  const pathname = p ? ('/' + String(p).replace(/^\/+/, '')) : (u.pathname.replace(/^\/api/, '') || '/');
   const { routes } = boot();
   const handlerFn = routes[req.method + ' ' + pathname];
   if (!handlerFn) return done(404, { error: 'not found' });
