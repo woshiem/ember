@@ -1,26 +1,32 @@
-// Surum oncesi TEK komut: oyun testleri + 3 dil icin yerellestirme denetimi.
+// Surum oncesi TEK komut: oyun + dil + fuzz + sunucu/depo/API testleri.
 //   node test/run_all.js
 // Cikis kodu 0 degilse yayinlama.
 const { execFileSync } = require('child_process');
 const path = require('path');
 
 const here = __dirname;
+const root = path.join(here, '..');
 const jobs = [
-  ['harness.js', []],
-  ['lang_audit.js', ['tr']],
-  ['lang_audit.js', ['es']],
-  ['lang_audit.js', ['de']],
+  ['harness.js', [], here],
+  ['lang_audit.js', ['tr'], here],
+  ['lang_audit.js', ['es'], here],
+  ['lang_audit.js', ['de'], here],
   // Bug avcisi: uzun kosu + rastgele girdi, her karede degismez kontrolu.
-  ['fuzz.js', ['12', '12345']],
-  ['fuzz.js', ['12', '424242']]
+  ['fuzz.js', ['12', '12345'], here],
+  ['fuzz.js', ['12', '424242'], here],
+  // Cevrimici taraf: uc noktalar, depolama katmani (dosya + Redis) ve
+  // Vercel sunucusuz islevi. Hicbiri gercek kimlik bilgisi istemiyor.
+  ['../server/server.test.js', [], root],
+  ['../server/stores.test.js', [], root],
+  ['../server/api.test.js', [], root]
 ];
 
 let fail = 0;
-for (const [file, args] of jobs) {
-  const etiket = file + (args.length ? ' ' + args.join(' ') : '');
+for (const [file, args, cwd] of jobs) {
+  const etiket = path.basename(file) + (args.length ? ' ' + args.join(' ') : '');
   process.stdout.write('\n===== ' + etiket + ' =====\n');
   try {
-    const out = execFileSync(process.execPath, [path.join(here, file), ...args], { cwd: here, encoding: 'utf8' });
+    const out = execFileSync(process.execPath, [path.join(here, file), ...args], { cwd, encoding: 'utf8' });
     process.stdout.write(out);
     // DIKKAT: ozet satiri "185 PASS, 0 FAIL" da FAIL kelimesini iceriyor —
     // sadece satir BASINDAKI "FAIL " isaretlerini say.
