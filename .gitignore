@@ -29,3 +29,8 @@ assets/frame_yedek/
 # ---- secrets, if a local env file is ever added
 .env
 .env.*
+
+# Vercel yerel baglanti dosyasi (proje/organizasyon kimlikleri)
+.vercel/
+
+.vercel
