@@ -707,6 +707,7 @@
         return;
       case 'addfriend': return addFriendFlow();
       case 'golive': return ensureOnline();
+      case 'retryonline': { probeOnline(true); toast('Checking the server...'); SFX.ui(); return; }
       case 'refr': return (fetchFriends(), toast('Refreshing...'));
       case 'btab': boardMode = d; if (d === 'global') fetchGlobalBoard(); SFX.ui(); return;
       case 'bsort': boardSort = d; online.board = null; online.boardAt = 0; fetchGlobalBoard(); SFX.ui(); return;
@@ -1646,7 +1647,10 @@
     return 'http://localhost:3020';
   })();
   const API_URL = () => meta.api || API_FALLBACK;
-  const online = { board: null, boardAt: 0, friends: null, friendsAt: 0 };
+  // up: null = henuz bilinmiyor, true = sunucu ayakta, false = ulasilamiyor.
+  // downAt: en son ne zaman ulasilamadi (kisa sure tekrar deneme yapmamak icin).
+  const online = { board: null, boardAt: 0, friends: null, friendsAt: 0, up: null, downAt: 0, probing: false };
+  const ONLINE_RETRY = 60000;        // ulasilamiyorsa bu sure boyunca tekrar bekletme
   let boardMode = 'local', boardSort = 'score';
   // Free hosting tiers (Render, Railway, Fly) put an idle server to sleep and take
   // 30-60 seconds to wake it. A short timeout would make every first request of the
@@ -1671,6 +1675,9 @@
   }
 
   async function apiCall(p, body) {
+    // Sunucunun yakin zamanda ulasilamaz oldugunu BILIYORSAK, her cagriyi 55 sn
+    // bekletmenin anlami yok — oyuncu olu bir ekrana bakiyor.
+    if (online.up === false && Date.now() - online.downAt < ONLINE_RETRY) return null;
     // Warm path: one quick attempt.
     if (apiWarm) {
       const r = await apiFetch(p, body, API_TIMEOUT_WARM);
@@ -1685,15 +1692,29 @@
     let r = await apiFetch(p, body, API_TIMEOUT_COLD);
     if (!r) r = await apiFetch(p, body, API_TIMEOUT_COLD);   // tek yeniden deneme
     apiWaking = false;
-    if (r) apiWarm = true;
+    if (r) { apiWarm = true; online.up = true; }
+    else { online.up = false; online.downAt = Date.now(); }
     return r;
+  }
+  // Ucuz durum yoklamasi. Sonuc onbelleklenir; oyuncu "Tekrar dene" ile zorlayabilir.
+  function probeOnline(force) {
+    if (online.probing) return;
+    if (!force && online.up !== null && Date.now() - online.downAt < ONLINE_RETRY) return;
+    if (force) { online.up = null; online.downAt = 0; apiWarm = false; apiWaking = false; }
+    online.probing = true;
+    apiCall('/health').then(r => {
+      online.probing = false;
+      online.up = !!r;
+      if (!r) online.downAt = Date.now();
+    });
   }
   function ensureOnline() {
     if (meta.online) return;
     toast('Connecting to server...');
     apiCall('/register', { name: meta.name }).then(p => {
-      if (p && p.id) { meta.online = p; saveMeta(); toast('Online! Your friend code: ' + p.code, true); SFX.buy(); fetchFriends(); }
-      else toast('Server unreachable \u2014 see the server folder');
+      if (p && p.id) { meta.online = p; saveMeta(); online.up = true; toast('Online! Your friend code: ' + p.code, true); SFX.buy(); fetchFriends(); }
+      // Oyuncuya "server klasorune bak" demek anlamsizdi; bu bir OYUNCU mesaji.
+      else toast('Online features are unavailable right now');
     });
   }
   function submitScore() {
@@ -4214,15 +4235,26 @@
     ctx.fillText('Friends', gx, fy);
     ctx.fillStyle = 'rgba(255,255,255,0.045)'; roundRect(gx, fy + 12, pw - 320 + 14, 84, 10); ctx.fill();
     if (!meta.online) {
+      // Sunucu kurulu degilken burada calismayan bir tus duruyordu ve oyuncu
+      // 61 saniye bekleyip gelistirici mesaji goruyordu. Artik durum yaziyor.
+      probeOnline(false);
       ctx.fillStyle = '#7f93b8'; ctx.font = '500 13px system-ui';
-      wrapText('Create an online profile for global leaderboards and friends. If the server is down see ember/server/README.md', gx + 16, fy + 38, pw - 360, 18);
-      button(gx + 16, fy + 106, 210, 32, 'Create Online Profile', 'golive', null, '#7bffce');
+      if (online.up === false) {
+        wrapText('Online features are unavailable right now. Everything else works offline — your gold, records and unlocks are saved on this device.', gx + 16, fy + 38, pw - 360, 18);
+        button(gx + 16, fy + 106, 150, 32, 'Try again', 'retryonline', null, '#ffb347');
+        button(gx + 176, fy + 106, 190, 32, 'Change Server Address', 'setserver', null, '#7f93b8');
+      } else if (online.up === null) {
+        wrapText('Checking the server...', gx + 16, fy + 38, pw - 360, 18);
+      } else {
+        wrapText('Create an online profile for global leaderboards and friends.', gx + 16, fy + 38, pw - 360, 18);
+        button(gx + 16, fy + 106, 210, 32, 'Create Online Profile', 'golive', null, '#7bffce');
+      }
     } else {
       ctx.fillStyle = '#7bffce'; ctx.font = '700 14px system-ui';
       ctx.fillText('Your friend code: ' + meta.online.code, gx + 16, fy + 36);
       ctx.font = '500 12px system-ui';
       const fr = online.friends;
-      if (!fr) { ctx.fillStyle = '#7f93b8'; ctx.fillText(online.friendsAt ? 'Server unreachable' : 'Loading friends...', gx + 16, fy + 62); }
+      if (!fr) { ctx.fillStyle = '#7f93b8'; ctx.fillText(online.friendsAt ? 'Online features are unavailable right now' : 'Loading friends...', gx + 16, fy + 62); }
       else if (fr.length === 0) { ctx.fillStyle = '#7f93b8'; ctx.fillText('No friends yet \u2014 share your code!', gx + 16, fy + 62); }
       else {
         let fx2 = gx + 16;
@@ -4846,9 +4878,12 @@
     }
     if (boardMode === 'global') {
       ctx.textAlign = 'center'; ctx.fillStyle = '#5a6b8c'; ctx.font = '500 15px system-ui';
+      probeOnline(false);
+      if (online.up === false) { ctx.fillText('Online features are unavailable right now', W / 2, y + 60); ctx.textAlign = 'left'; return; }
       if (!meta.online) { ctx.fillText('Create an online profile from the Profile screen first.', W / 2, y + 60); ctx.textAlign = 'left'; return; }
       const b = online.board;
-      if (!b) { ctx.fillText(online.boardAt ? 'Server unreachable \u2014 see server/README.md' : 'Loading...', W / 2, y + 60); ctx.textAlign = 'left'; return; }
+      // Oyuncuya dosya yolu gostermenin anlami yok - bu bir OYUNCU ekrani.
+      if (!b) { ctx.fillText(online.boardAt ? 'Online features are unavailable right now' : 'Loading...', W / 2, y + 60); ctx.textAlign = 'left'; return; }
       if (b.length === 0) { ctx.fillText('No global scores yet \u2014 be the first!', W / 2, y + 60); ctx.textAlign = 'left'; return; }
       ctx.textAlign = 'left';
       ctx.fillStyle = '#7f93b8'; ctx.font = '600 12px system-ui';
