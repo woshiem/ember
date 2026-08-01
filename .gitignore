@@ -30,7 +30,6 @@ assets/frame_yedek/
 .env
 .env.*
 
-# Vercel yerel baglanti dosyasi (proje/organizasyon kimlikleri)
+# Vercel yerel baglanti dosyasi + yerel ortam degiskenleri (.env.local)
 .vercel/
-
-.vercel
+.env*
