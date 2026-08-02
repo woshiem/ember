@@ -180,6 +180,29 @@ const API = path.join(__dirname, '..', 'api', 'index.js');
     check('silinen profil artik yok', g.code === 404, g);
   }
 
+  // ---- 5) DAGITIM AYARI ILE KOD AYNI FIKIRDE MI?
+  // Vercel yollari vercel.json'daki rewrite listesinden esliyor. Yeni bir uc nokta
+  // yazip listeye eklemeyi unutmak CANLIDA sessiz 404 demek — /forget tam boyle
+  // kacti: butun testler geciyordu, canlida yol yoktu. Liste artik koddan dogrulaniyor.
+  {
+    const fs = require('fs');
+    const { createCore } = require('./core');
+    const { createFileStore } = require('./stores');
+    const vj = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+    const rw = vj.rewrites || [];
+    const { routes } = createCore(createFileStore(path.join(os.tmpdir(), 'ember-rw-' + Date.now() + '.json')));
+    const yollar = [...new Set(Object.keys(routes).map(k => k.split(' ')[1]))];
+
+    const eksik = yollar.filter(y => !rw.some(r => r.source === y));
+    check('her uc noktanin vercel.json eslesmesi var', eksik.length === 0, { eksik });
+
+    const yanlis = rw.filter(r => '/api?p=' + String(r.source).slice(1) !== r.destination);
+    check('rewrite hedefi kaynakla ayni', yanlis.length === 0, yanlis);
+
+    const olu = rw.filter(r => !yollar.includes(r.source));
+    check('vercel.json icinde olu yol yok', olu.length === 0, olu.map(r => r.source));
+  }
+
   srv.close();
   console.log('\n==== API: ' + pass + ' PASS, ' + fail + ' FAIL ====');
   process.exit(fail ? 1 : 0);

@@ -13,6 +13,7 @@
     { "source": "/leaderboard", "destination": "/api?p=leaderboard" },
     { "source": "/friends", "destination": "/api?p=friends" },
     { "source": "/profile", "destination": "/api?p=profile" },
+    { "source": "/forget", "destination": "/api?p=forget" },
     { "source": "/health", "destination": "/api?p=health" }
   ],
   "headers": [
