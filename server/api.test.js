@@ -73,6 +73,10 @@ const API = path.join(__dirname, '..', 'api', 'index.js');
           const arr = [...z(a[1]).entries()].sort((x, y) => rev ? y[1] - x[1] : x[1] - y[1]);
           return arr.slice(Number(a[2]), Number(a[3]) < 0 ? undefined : Number(a[3]) + 1).map(x => x[0]);
         }
+        if (c === 'INCR') { const v = (Number(kv.get(a[1])) || 0) + 1; kv.set(a[1], String(v)); return v; }
+        if (c === 'EXPIRE') return 1;
+        if (c === 'DEL') { const vardi = kv.has(a[1]); kv.delete(a[1]); return vardi ? 1 : 0; }
+        if (c === 'SREM') { st(a[1]).delete(a[2]); return 1; }
         if (c === 'ZCOUNT') {
           const lo = String(a[2]); const excl = lo.startsWith('(');
           const lv = Number(excl ? lo.slice(1) : lo);
@@ -144,6 +148,37 @@ const API = path.join(__dirname, '..', 'api', 'index.js');
   r = await call(handler, 'POST', '/api/register', { name: 'Scunthorpe' });
   const p4 = await call(handler, 'GET', '/api/profile?id=' + r.json.id);
   check('Scunthorpe engellenmedi', p4.json.name === 'Scunthorpe', p4.json);
+
+  // ---- 3) PAYLASILAN HIZ SINIRI: /register kimlik dogrulamasiz TEK yazma yolu.
+  // Sinirsiz kayit, Redis gunluk kotasini bitirip siralamayi komple kapatabilir.
+  // (Ayni IP'den 5'ten fazla kayit reddedilmeli.)
+  {
+    let redVar = false, kod = 0;
+    for (let i = 0; i < 9; i++) {
+      const x = await call(handler, 'POST', '/api?p=register', { name: 'Spam' + i });
+      if (x.code === 429) { redVar = true; kod = x.code; break; }
+    }
+    check('kayit spami engellendi (429)', redVar, { kod });
+  }
+
+  // ---- 4) "BENI UNUT": oyuncu kendi profilini silebilmeli
+  {
+    // yeni IP -> sinira takilmasin
+    const req2 = async (m, u2, b) => {
+      const rq = { method: m, url: u2, headers: { 'x-forwarded-for': '5.5.5.5' }, socket: {}, body: b };
+      const rs = fakeRes(); await handler(rq, rs);
+      let j = null; try { j = JSON.parse(rs.body); } catch (e) {}
+      return { code: rs.code, json: j };
+    };
+    const p = await req2('POST', '/api?p=register', { name: 'Gidecek' });
+    check('silinecek profil olustu', p.code === 200, p.json);
+    let f = await req2('POST', '/api?p=forget', { id: p.json.id, secret: 'YANLIS' });
+    check('yanlis secret ile silinemez', f.code === 403, f);
+    f = await req2('POST', '/api?p=forget', { id: p.json.id, secret: p.json.secret });
+    check('profil silindi', f.code === 200 && f.json.ok === true, f.json);
+    const g = await req2('GET', '/api?p=profile&id=' + p.json.id);
+    check('silinen profil artik yok', g.code === 404, g);
+  }
 
   srv.close();
   console.log('\n==== API: ' + pass + ' PASS, ' + fail + ' FAIL ====');

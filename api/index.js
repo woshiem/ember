@@ -56,9 +56,10 @@ module.exports = async function handler(req, res) {
   const handlerFn = routes[req.method + ' ' + pathname];
   if (!handlerFn) return done(404, { error: 'not found' });
 
-  if (limited(clientIp(req.headers, (req.socket && req.socket.remoteAddress) || '?'))) {
-    return done(429, { error: 'rate' });
-  }
+  const ip = clientIp(req.headers, (req.socket && req.socket.remoteAddress) || '?');
+  // Bellekteki sinir sunucusuz ortamda "en iyi caba" — asil sinir core icinde,
+  // depo uzerinden ve GERCEKTEN paylasilan sayacla uygulaniyor.
+  if (limited(ip)) return done(429, { error: 'rate' });
 
   // Vercel govdeyi cogu zaman ayristirir; dize geldiyse biz ayristiririz.
   let body = req.body;
@@ -66,7 +67,7 @@ module.exports = async function handler(req, res) {
   if (!body) body = {};
 
   try {
-    const [status, obj] = await handlerFn(body, u.searchParams);
+    const [status, obj] = await handlerFn(body, u.searchParams, ip);
     return done(status, obj);
   } catch (e) {
     console.error('error:', e && e.message);

@@ -78,9 +78,10 @@ const server = http.createServer((req, res) => {
     if (req.method === 'GET' && SERVE_STATIC) return serveStatic(u.pathname, res);
     return send(res, 404, { error: 'not found' });
   }
-  if (limited(clientIp(req.headers, req.socket.remoteAddress))) return send(res, 429, { error: 'rate' });
+  const ip = clientIp(req.headers, req.socket.remoteAddress);
+  if (limited(ip)) return send(res, 429, { error: 'rate' });
   const run = (body) => Promise.resolve()
-    .then(() => handler(body, u.searchParams))
+    .then(() => handler(body, u.searchParams, ip))
     .then(([st, obj]) => send(res, st, obj))
     .catch(e => { console.error('error:', e.message); send(res, 500, { error: 'internal' }); });
   if (req.method === 'GET') return run(null);

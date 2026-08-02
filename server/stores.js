@@ -35,7 +35,11 @@ function createMongoStore(uri, dbName) {
     addFriend: (id, fid) => col.updateOne({ id }, { $addToSet: { friends: fid } }),
     top: (limit, by) => col.find({ [by]: { $gt: 0 } }, { projection: { _id: 0 } }).sort({ [by]: -1 }).limit(limit).toArray(),
     betterThan: (field, v) => col.countDocuments({ [field]: { $gt: v } }),
-    count: () => col.countDocuments()
+    count: () => col.countDocuments(),
+    remove: (id) => col.deleteOne({ id }),
+    // Mongo'da sayac icin ayri bir koleksiyon acmaya degmez; bu yol Render/VPS
+    // icin ve orada surec TEK oldugu icin bellekteki sinir zaten calisiyor.
+    bump: null
   };
 }
 
@@ -61,7 +65,15 @@ function createFileStore(dbFile) {
     async addFriend(id, fid) { const p = db.profiles[id]; if (p) { p.friends = p.friends || []; if (!p.friends.includes(fid)) p.friends.push(fid); dirty = true; } },
     async top(limit, by) { return all().filter(p => (p[by] || 0) > 0).sort((a, b) => (b[by] || 0) - (a[by] || 0)).slice(0, limit); },
     async betterThan(field, v) { return all().filter(p => (p[field] || 0) > v).length; },
-    async count() { return all().length; }
+    async count() { return all().length; },
+    async remove(id, code) { delete db.profiles[id]; dirty = true; },
+    // Paylasilan sayac (hiz siniri). Dosya deposunda tek surec var, bellekte tut.
+    async bump(key, saniye) {
+      db.rl = db.rl || {};
+      const now = Date.now(), r = db.rl[key];
+      if (!r || now > r.t) { db.rl[key] = { n: 1, t: now + saniye * 1000 }; return 1; }
+      r.n++; return r.n;
+    }
   };
 }
 
@@ -151,7 +163,19 @@ function createRedisStore(url, token) {
       const n = await cmd(['ZCOUNT', 'z:' + field, '(' + v, '+inf']);
       return Number(n) || 0;
     },
-    async count() { return Number(await cmd(['SCARD', 'ids'])) || 0; }
+    async count() { return Number(await cmd(['SCARD', 'ids'])) || 0; },
+    async remove(id, code) {
+      const jobs = [['DEL', 'p:' + id], ['SREM', 'ids', id],
+        ['ZREM', 'z:best', id], ['ZREM', 'z:bestTime', id]];
+      if (code) jobs.push(['DEL', 'c:' + code]);
+      await pipeline(jobs);
+    },
+    // GERCEKTEN paylasilan sayac: sunucusuz ortamda tek dogru yer depo.
+    async bump(key, saniye) {
+      const n = Number(await cmd(['INCR', key])) || 0;
+      if (n === 1) await cmd(['EXPIRE', key, String(saniye)]);
+      return n;
+    }
   };
 }
 

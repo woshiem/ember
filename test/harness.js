@@ -30,7 +30,17 @@ function makeCtx(canvas) {
   });
 }
 function makeCanvas() {
-  const c = { width: 300, height: 150, style: {}, addEventListener() {}, toDataURL: () => 'data:,' };
+  // Dinleyiciler KAYDEDILIYOR: fare olaylari canvas'a bagli (window'a degil), bu
+  // yuzden tiklama testleri ancak boyle calisir.
+  const ls = {};
+  const c = {
+    width: 300, height: 150, style: {},
+    addEventListener(t, f) { (ls[t] = ls[t] || []).push(f); },
+    removeEventListener() {},
+    dispatchEvent(ev) { (ls[ev.type] || []).forEach(f => f(ev)); return true; },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: c.width, height: c.height }),
+    toDataURL: () => 'data:,'
+  };
   c.getContext = () => makeCtx(c);
   return c;
 }
@@ -42,6 +52,7 @@ global.removeEventListener = () => {};
 global.dispatchEvent = ev => { (winListeners[ev.type] || []).forEach(f => f(ev)); return true; };
 global.Event = class { constructor(type) { this.type = type; } preventDefault() {} };
 global.KeyboardEvent = class { constructor(type, o = {}) { this.type = type; Object.assign(this, o); } preventDefault() {} };
+global.MouseEvent = class { constructor(type, o = {}) { this.type = type; Object.assign(this, o); } preventDefault() {} };
 global.AudioContext = class {
   constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
   resume() {}
@@ -1208,4 +1219,74 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
   storage.ember_meta = iyi;
   const m = JSON.parse(storage.ember_meta);
   check('kayitta surum var', m.v !== undefined, m.v);
+}
+
+// 83) RESPONSIVE: kucuk pencerede arayuz TASMAMALI ve tuslar dogru yerde olmali.
+// Tarama sonucu (olcekleme oncesi): 1024x768 ✓ | 1024x600 ✗ | 960x540 ✗ | 800x600 ✗
+// Sorun genislik degil YUKSEKLIKTI; arayuz 1024x700 icin tasarlanip sigdiriliyor.
+{
+  const boyutlar = [[1920, 1080], [1366, 768], [1280, 720], [1024, 600], [960, 540], [800, 600], [640, 480]];
+  for (const [w, h] of boyutlar) {
+    global.innerWidth = w; global.innerHeight = h;
+    dispatchEvent(new Event('resize'));
+    E.step(2, 1/60);
+    E.cheat.ui('menu'); E.step(3, 1/60);
+    const ui = E.peekUi();
+    const beklenen = Math.min(1, w / 1024, h / 700);
+    check(w + 'x' + h + ': olcek dogru', Math.abs(ui.s - beklenen) < 0.001, { s: ui.s, beklenen });
+    // tuslar SANAL alanin icinde kalmali
+    const tasan = ui.buttons.filter(b => b.x < -1 || b.y < -1 || b.x + b.w > ui.W + 1 || b.y + b.h > ui.H + 1);
+    check(w + 'x' + h + ': tuslar arayuz alanindan tasmiyor', tasan.length === 0, tasan.slice(0, 3));
+    // olcekli modda gercek ekrana dusen kutu da ekranin icinde olmali
+    const disari = ui.buttons.filter(b => {
+      const X = ui.ox + b.x * ui.s, Y = ui.oy + b.y * ui.s;
+      return X < -1 || Y < -1 || X + b.w * ui.s > w + 1 || Y + b.h * ui.s > h + 1;
+    });
+    check(w + 'x' + h + ': tuslar EKRAN disina tasmiyor', disari.length === 0, disari.slice(0, 3));
+  }
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+}
+
+// 84) OLCEKLI ARAYUZDE TIKLAMA: kucuk pencerede tuslar dogru yerde mi?
+// Fare koordinati ekran uzayinda gelir, tuslar SANAL uzayda cizilir. Donusum
+// ters giderse oyun "tiklaniyor ama hicbir sey olmuyor" haline duser.
+{
+  const tikla = (cx, cy) => {
+    gameCanvas.dispatchEvent(new MouseEvent('mousemove', { clientX: cx, clientY: cy }));
+    E.step(2, 1/60);                        // mx/my draw() icinde cozuluyor
+    gameCanvas.dispatchEvent(new MouseEvent('click', { clientX: cx, clientY: cy }));
+    E.step(2, 1/60);
+  };
+  for (const [w, h] of [[1280, 720], [1024, 600], [800, 600], [640, 480]]) {
+    global.innerWidth = w; global.innerHeight = h;
+    dispatchEvent(new Event('resize')); E.step(2, 1/60);
+    for (const hedef of ['perks', 'settings', 'board']) {
+      E.cheat.ui('nav', 'menu'); E.step(3, 1/60);
+      const ui = E.peekUi();
+      const b = ui.buttons.find(x => x.data === hedef);
+      if (!b) { check(w + 'x' + h + ': ' + hedef + ' tusu var', false); continue; }
+      tikla(ui.ox + (b.x + b.w / 2) * ui.s, ui.oy + (b.y + b.h / 2) * ui.s);
+      check(w + 'x' + h + ': ' + hedef + ' tusu dogru yerde', E.state().state === hedef,
+        { gelen: E.state().state, s: +ui.s.toFixed(3) });
+    }
+    // HICBIR tusun ustunde olmayan bir noktaya tiklamak ekrani degistirmemeli.
+    // (Olcek/oteleme ters uygulanirsa tiklama komsu tusa kayar; bunu yakalar.)
+    E.cheat.ui('nav', 'menu'); E.step(3, 1/60);
+    const ui2 = E.peekUi();
+    let bos = null;
+    for (let vy = 8; vy < ui2.H - 8 && !bos; vy += 7) {
+      const vx = ui2.W - 40;
+      if (!ui2.buttons.some(b => vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h)) bos = [vx, vy];
+    }
+    if (!bos) check(w + 'x' + h + ': bos nokta bulundu', false);
+    else {
+      tikla(ui2.ox + bos[0] * ui2.s, ui2.oy + bos[1] * ui2.s);
+      check(w + 'x' + h + ': bos noktaya tiklamak menude birakiyor', E.state().state === 'menu',
+        { gelen: E.state().state, nokta: bos });
+    }
+  }
+  E.cheat.ui('nav', 'menu');
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
 }

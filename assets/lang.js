@@ -135,6 +135,10 @@ tr: {
   // ── online / sunucu
   'Waking the server, this can take a minute...': 'Sunucu uyandırılıyor, bir dakika sürebilir...',
   'Connecting to server...': 'Sunucuya bağlanılıyor...',
+  'Delete online profile': 'Çevrimiçi profili sil',
+  'Removes your name and scores from the online boards.': 'İsmini ve skorlarını çevrimiçi listelerden kaldırır.',
+  'Online profile deleted': 'Çevrimiçi profil silindi',
+  'Online profile removed from this device': 'Çevrimiçi profil bu cihazdan kaldırıldı',
   'Checking the server...': 'Sunucu kontrol ediliyor...',
   'Online features are unavailable right now': 'Çevrimiçi özellikler şu an kullanılamıyor',
   'Online features are unavailable right now. Everything else works offline — your gold, records and unlocks are saved on this device.': 'Çevrimiçi özellikler şu an kullanılamıyor. Geri kalan her şey çevrimdışı çalışır — altının, rekorların ve açtıkların bu cihazda saklanır.',
@@ -509,6 +513,10 @@ tr: {
 es: {
   'Waking the server, this can take a minute...': 'Despertando el servidor, puede tardar un minuto...',
   'Connecting to server...': 'Conectando al servidor...',
+  'Delete online profile': 'Eliminar perfil en línea',
+  'Removes your name and scores from the online boards.': 'Quita tu nombre y tus puntuaciones de las listas en línea.',
+  'Online profile deleted': 'Perfil en línea eliminado',
+  'Online profile removed from this device': 'Perfil en línea quitado de este dispositivo',
   'Checking the server...': 'Comprobando el servidor...',
   'Online features are unavailable right now': 'Las funciones en línea no están disponibles ahora',
   'Online features are unavailable right now. Everything else works offline — your gold, records and unlocks are saved on this device.': 'Las funciones en línea no están disponibles ahora. Todo lo demás funciona sin conexión — tu oro, tus récords y lo desbloqueado se guardan en este dispositivo.',
@@ -859,6 +867,10 @@ es: {
 de: {
   'Waking the server, this can take a minute...': 'Server wird geweckt, das kann eine Minute dauern...',
   'Connecting to server...': 'Verbinde mit Server...',
+  'Delete online profile': 'Online-Profil löschen',
+  'Removes your name and scores from the online boards.': 'Entfernt deinen Namen und deine Punkte aus den Online-Listen.',
+  'Online profile deleted': 'Online-Profil gelöscht',
+  'Online profile removed from this device': 'Online-Profil von diesem Gerät entfernt',
   'Checking the server...': 'Server wird geprüft...',
   'Online features are unavailable right now': 'Online-Funktionen sind gerade nicht verfügbar',
   'Online features are unavailable right now. Everything else works offline — your gold, records and unlocks are saved on this device.': 'Online-Funktionen sind gerade nicht verfügbar. Alles andere läuft offline — dein Gold, deine Rekorde und Freischaltungen liegen auf diesem Gerät.',

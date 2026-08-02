@@ -567,8 +567,33 @@
       desc: 'EVOLUTION: Every shot scatters 8 sparks in a ring.', apply() { player.stormEvo = true; } }
   ];
 
-  let uiButtons = [], uiSliders = [], activeSlider = null, toasts = [], resetArm = false;
+  let uiButtons = [], uiSliders = [], activeSlider = null, toasts = [], resetArm = false, forgetArm = false;
   let mx = -100, my = -100, fpsEMA = 60;
+  // ---- ARAYUZ OLCEKLEME -----------------------------------------------------
+  // Menu/panel ekranlari 1024x700 icin tasarlandi. Pencere daha kucukse hepsi
+  // birlikte kucultulup ortalaniyor; boylece hicbir yazi ekran disinda kalmiyor.
+  // Oyun dunyasi ve HUD olceklenmez — onlar zaten pencereye gore akiyor.
+  const UI_W = 1024, UI_H = 700;
+  let uiS = 1, uiOx = 0, uiOy = 0;
+  let rawMx = -100, rawMy = -100;
+  const UI_STATES = ['menu', 'charsel', 'guide', 'ach', 'profile', 'skills', 'skins',
+    'board', 'settings', 'perks', 'lang', 'upgrade', 'itemswap', 'challenge', 'shop', 'over'];
+  const uiScaled = () => UI_STATES.indexOf(state) >= 0;
+  function uiCalc() {
+    uiS = Math.min(1, W / UI_W, H / UI_H);
+    if (uiS >= 0.999) { uiS = 1; uiOx = 0; uiOy = 0; return; }
+    uiOx = (W - UI_W * uiS) / 2;
+    uiOy = (H - UI_H * uiS) / 2;
+  }
+  // Cizim kodu W/H'yi dogrudan kullaniyor; olcekli modda SANAL olculeri gormeli.
+  function withUi(fn) {
+    if (uiS === 1) { fn(); return; }
+    const rw = W, rh = H;
+    ctx.save();
+    ctx.translate(uiOx, uiOy); ctx.scale(uiS, uiS);
+    W = UI_W; H = UI_H;
+    try { fn(); } finally { W = rw; H = rh; ctx.restore(); }
+  }
   // ---- UYARLANABILIR KALITE ------------------------------------------------
   // 0 = tam kalite, 1 = orta, 2 = hafif. Kare suresi butceyi asarsa kademe
   // yukselir, uzun sure rahatsa geri iner. Oyuncunun ayari TAVAN gorevi gorur:
@@ -687,7 +712,7 @@
   });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
   canvas.addEventListener('mousemove', e => {
-    mx = e.clientX; my = e.clientY;
+    rawMx = e.clientX; rawMy = e.clientY;
     if (activeSlider) setSliderFromMouse(activeSlider);
   });
   canvas.addEventListener('mousedown', () => {
@@ -736,6 +761,19 @@
         return;
       }
       case 'setserver': return setServerFlow();
+      case 'forget': {
+        if (!meta.online) return;
+        if (!forgetArm) { forgetArm = true; SFX.deny(); return; }
+        forgetArm = false;
+        const prof = meta.online;
+        apiCall('/forget', { id: prof.id, secret: prof.secret }).then(r => {
+          // Sunucu silemese bile YEREL bagi kopar: oyuncu "sil" dedi.
+          meta.online = null; online.friends = null; online.board = null; saveMeta();
+          toast(r && r.ok ? 'Online profile deleted' : 'Online profile removed from this device', true);
+          SFX.buy();
+        });
+        return;
+      }
       case 'claimdaily': return; // görevler otomatik ödüllenir
       case 'swap': return swapItem(d);
       case 'swapskip': return skipSwap();
@@ -755,7 +793,7 @@
       case 'rerollup': return rerollUpgrade();
       case 'banish': return banishChoice(d);
       case 'nav':
-        state = d; SFX.ui();
+        state = d; SFX.ui(); resetArm = false; forgetArm = false;
         if (d === 'profile') fetchFriends();
         if (d === 'board' && boardMode === 'global') fetchGlobalBoard();
         if (d === 'board' && boardMode === 'friends') fetchFriends();
@@ -3639,6 +3677,11 @@
   }
   function draw() {
     uiButtons = []; uiSliders = [];
+    // Fareyi aktif ekranin uzayina cevir: olcekli arayuzde tuslar sanal
+    // koordinatlarda kayitli, oyun dunyasinda ise ham konum gecerli.
+    uiCalc();
+    if (uiScaled() && uiS !== 1) { mx = (rawMx - uiOx) / uiS; my = (rawMy - uiOy) / uiS; }
+    else { mx = rawMx; my = rawMy; }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     pIn('arkaplan'); if (dm(1)) drawBackdrop(); pOut();
@@ -3657,24 +3700,25 @@
     // beyaz flash (mıknatıs vb.)
     if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + clamp(flash * 0.5, 0, 0.5) + ')'; ctx.fillRect(0, 0, W, H); }
 
-    if (state === 'menu') drawMenu();
-    else if (state === 'charsel') drawCharSel();
-    else if (state === 'guide') drawGuide();
-    else if (state === 'ach') drawAch();
-    else if (state === 'profile') drawProfile();
-    else if (state === 'skills') drawSkills();
-    else if (state === 'skins') drawSkins();
-    else if (state === 'board') drawBoard();
-    else if (state === 'settings') drawSettings();
-    else if (state === 'perks') drawPerks();
-    else if (state === 'lang') drawLangPick();
+    if (state === 'menu') withUi(drawMenu);
+    else if (state === 'charsel') withUi(drawCharSel);
+    else if (state === 'guide') withUi(drawGuide);
+    else if (state === 'ach') withUi(drawAch);
+    else if (state === 'profile') withUi(drawProfile);
+    else if (state === 'skills') withUi(drawSkills);
+    else if (state === 'skins') withUi(drawSkins);
+    else if (state === 'board') withUi(drawBoard);
+    else if (state === 'settings') withUi(drawSettings);
+    else if (state === 'perks') withUi(drawPerks);
+    else if (state === 'lang') withUi(drawLangPick);
     else {
+      // HUD OLCEKLENMEZ: pencereye gore akiyor ve kenarlara yaslanmali.
       pIn('hud'); if (dm(8)) drawHUD(); pOut();
-      if (state === 'upgrade') drawUpgrade();
-      if (state === 'itemswap') drawItemSwap();
-      if (state === 'challenge') drawChallenge();
-      if (state === 'shop') drawShop();
-      if (state === 'over') drawGameOver();
+      if (state === 'upgrade') withUi(drawUpgrade);
+      if (state === 'itemswap') withUi(drawItemSwap);
+      if (state === 'challenge') withUi(drawChallenge);
+      if (state === 'shop') withUi(drawShop);
+      if (state === 'over') withUi(drawGameOver);
     }
 
     // ── OYUN İÇİ METİN GİRDİSİ modalı (her şeyin üstünde)
@@ -5155,7 +5199,14 @@
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Online', rx, ry2); ry2 += 22;
     ctx.fillStyle = '#7f93b8'; ctx.font = '400 12px system-ui';
     ctx.fillText('Server: ' + (meta.api || 'automatic \u2014 ' + API_FALLBACK), rx, ry2); ry2 += 16;
-    button(rx, ry2, 220, 36, 'Change Server Address', 'setserver', null, '#7bd8ff'); ry2 += 58;
+    button(rx, ry2, 220, 36, 'Change Server Address', 'setserver', null, '#7bd8ff'); ry2 += 46;
+    // Cevrimici profili silme. Sadece profil varken gosterilir; iki tik onay.
+    if (meta.online) {
+      ctx.fillStyle = '#7f93b8'; ctx.font = '400 12px system-ui';
+      ctx.fillText('Removes your name and scores from the online boards.', rx, ry2); ry2 += 16;
+      button(rx, ry2, 250, 34, forgetArm ? 'Are you sure? Click again' : 'Delete online profile', 'forget', null, '#ff8a5a');
+      ry2 += 52;
+    } else ry2 += 12;
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Data', rx, ry2); ry2 += 22;
     ctx.fillStyle = '#7f93b8'; ctx.font = '400 12px system-ui';
     ctx.fillText('Gold, records, unlocked characters \u2014 all erased.', rx, ry2); ry2 += 16;
@@ -5778,6 +5829,18 @@
     lang(id) { setLang(id); },
     tr(v) { return tr(v); },                    // test: yerelleştirme
     peekInput() { return textInput ? { title: textInput.title, value: textInput.value } : null; },
+    // test: tus alanlari + arayuz olcegi (kucuk pencerede tiklama dogrulugu)
+    // W/H = tuslarin CIZILDIGI alan (olcekliyken sanal 1024x700), ekranin kendisi degil.
+    // Ikisi karisirsa "tasma yok" testi bos yere gecer; ekran olculeri ayrica veriliyor.
+    peekUi() {
+      const olcekli = uiScaled() && uiS !== 1;
+      return {
+        s: uiS, ox: uiOx, oy: uiOy,
+        W: olcekli ? UI_W : W, H: olcekli ? UI_H : H,
+        ekranW: W, ekranH: H,
+        buttons: uiButtons.map(b => ({ id: b.id, data: b.data, x: b.x, y: b.y, w: b.w, h: b.h }))
+      };
+    },
     peekChallenges() { return challenges.map(c => ({ x: Math.round(c.x), y: Math.round(c.y), ttl: Math.round(c.ttl) })); },
     peekMotes() {
       let best = 1e9;

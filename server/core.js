@@ -76,6 +76,16 @@ const newId = () => crypto.randomBytes(12).toString('hex');
 const newSecret = () => crypto.randomBytes(16).toString('hex');
 
 function createCore(store) {
+  // PAYLASILAN hiz siniri. Bellekteki sayac sunucusuz ortamda ise yaramiyor
+  // (her istek baska bir ornege dusebilir); sayac deponun kendisinde tutulunca
+  // sinir gercekten global oluyor. Depo desteklemiyorsa sessizce devre disi.
+  async function shared(anahtar, tavan, saniye) {
+    if (!store.bump) return false;
+    try {
+      const n = await store.bump('rl:' + anahtar, saniye);
+      return n > tavan;
+    } catch (e) { return false; }   // sayac calismiyorsa istegi ENGELLEME
+  }
   async function newCode() {
     for (let i = 0; i < 50; i++) {
       const c = crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -91,7 +101,10 @@ function createCore(store) {
   }
 
   const routes = {
-    async 'POST /register'(body) {
+    async 'POST /register'(body, q, ip) {
+      // Kimlik dogrulamasi olmayan TEK yazma yolu, yani kotuye kullanimin
+      // gelecegi yer burasi. IP basina gunde 5 profil fazlasiyla yeterli.
+      if (await shared('reg:' + (ip || '?'), 5, 86400)) return [429, { error: 'rate' }];
       const id = newId(), secret = newSecret(), code = await newCode();
       await store.create({
         id, secret, code, name: cleanName(body && body.name),
@@ -109,7 +122,8 @@ function createCore(store) {
       return [200, { ok: true, name }];
     },
 
-    async 'POST /score'(body) {
+    async 'POST /score'(body, q, ip) {
+      if (await shared('w:' + (ip || '?'), 120, 3600)) return [429, { error: 'rate' }];
       const p = await auth(body);
       if (!p) return [403, { error: 'auth' }];
       const score = Math.floor(Number(body.score) || 0);
@@ -158,7 +172,8 @@ function createCore(store) {
       }];
     },
 
-    async 'POST /friends/add'(body) {
+    async 'POST /friends/add'(body, q, ip) {
+      if (await shared('w:' + (ip || '?'), 120, 3600)) return [429, { error: 'rate' }];
       const p = await auth(body);
       if (!p) return [403, { error: 'auth' }];
       const f = await store.getByCode(String(body.code || '').toUpperCase().replace(/[^0-9A-F]/g, ''));
@@ -187,6 +202,16 @@ function createCore(store) {
         name: p.name, best: p.best || 0, bestTime: p.bestTime || 0,
         bestLevel: p.bestLevel || 1, games: p.games || 0, code: p.code
       }];
+    },
+
+    // "Beni unut": oyuncu kendi profilini silebilir. id + secret ister, yani
+    // yalnizca profilin sahibi calistirabilir.
+    async 'POST /forget'(body) {
+      const p = await auth(body);
+      if (!p) return [403, { error: 'auth' }];
+      if (!store.remove) return [501, { error: 'unsupported' }];
+      await store.remove(p.id, p.code);
+      return [200, { ok: true }];
     },
 
     // Saglik yoklamasi. Oyun da bunu kullaniyor: cevrimici bolumun acik mi kapali

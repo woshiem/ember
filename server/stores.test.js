@@ -41,6 +41,10 @@ function fakeUpstash() {
       const s = Number(a[2]), e = Number(a[3]);
       return arr.slice(s, e < 0 ? undefined : e + 1).map(x => x[0]);
     }
+    if (c === 'INCR') { const v = (Number(kv.get(a[1])) || 0) + 1; kv.set(a[1], String(v)); return v; }
+    if (c === 'EXPIRE') return 1;
+    if (c === 'DEL') { const vardi = kv.has(a[1]); kv.delete(a[1]); return vardi ? 1 : 0; }
+    if (c === 'SREM') { st(a[1]).delete(a[2]); return 1; }
     if (c === 'ZCOUNT') {
       const lo = String(a[2]), hi = String(a[3]);
       const excl = lo.startsWith('(');
@@ -117,6 +121,22 @@ async function senaryo(store, etiket) {
   await store.update('c3', { best: 9999 });
   const top2 = await store.top(10, 'best');
   check(etiket + ': skor kazaninca siralamaya girer', top2[0].id === 'c3', top2.map(p => p.id));
+
+  // PROFIL SILME ("beni unut")
+  await store.remove('b2', 'BBB222');
+  check(etiket + ': profil silindi', (await store.getById('b2')) === null);
+  check(etiket + ': silinen profilin kodu da gitti', (await store.getByCode('BBB222')) === null);
+  check(etiket + ': silinen profil siralamada yok', !(await store.top(10, 'best')).some(p => p.id === 'b2'));
+  check(etiket + ': sayim dustu', (await store.count()) === 2, await store.count());
+
+  // PAYLASILAN SAYAC (hiz siniri) — sunucusuz ortamda bellekteki sayac ise yaramaz
+  if (store.bump) {
+    const a1 = await store.bump('t:deneme', 60);
+    const a2 = await store.bump('t:deneme', 60);
+    const a3 = await store.bump('t:deneme', 60);
+    check(etiket + ': sayac artiyor', a1 === 1 && a2 === 2 && a3 === 3, [a1, a2, a3]);
+    check(etiket + ': ayri anahtar ayri sayac', (await store.bump('t:baska', 60)) === 1);
+  }
 }
 
 // ---------------------------------------------------------------------------
