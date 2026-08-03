@@ -11,6 +11,7 @@ const jobs = [
   ['lang_audit.js', ['tr'], here],
   ['lang_audit.js', ['es'], here],
   ['lang_audit.js', ['de'], here],
+  ['lang_numbers.js', [], here],
   // Bug avcisi: uzun kosu + rastgele girdi, her karede degismez kontrolu.
   ['fuzz.js', ['12', '12345'], here],
   ['fuzz.js', ['12', '424242'], here],

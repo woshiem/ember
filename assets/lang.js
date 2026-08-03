@@ -135,6 +135,9 @@ window.EMBER_L = {
 
 // ─────────────────────────────────────────────────────────── TÜRKÇE
 tr: {
+  // ── sure birimleri (fmtPlay) + magaza
+  'h': 'sa', 'min': 'dk',
+  'Keen Ember': 'Keskin Köz',
   // ── online / sunucu
   'Waking the server, this can take a minute...': 'Sunucu uyandırılıyor, bir dakika sürebilir...',
   'Connecting to server...': 'Sunucuya bağlanılıyor...',
@@ -483,8 +486,8 @@ tr: {
     '3 yuva, her biri Sv5’e kadar yükselir. İtemler sadece o koşuya özeldir. Yuvalar dolunca yeni item birini bırakmanı ister — ama sadece 3 ATLAMA hakkın var, sonrasında kuşanımın kilitlenir ve yeni item düşmez.',
   'Q and E. Unlock them with gold in the Abilities menu, then bind them.':
     'Q ve E. Yetenekler menüsünden altınla aç, sonra tuşa ata.',
-  'Instant pickups: magnet, gold rain, rage, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.':
-    'Anında toplanır: mıknatıs, altın yağmuru, öfke, dokunulmazlık, kül fırtınası. Donma çok nadirdir ve sadece ekrandaki düşmanları dondurur.',
+  'Instant pickups: magnet, gold rain, rage, haste, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.':
+    'Anında toplanır: mıknatıs, altın yağmuru, öfke, hız, dokunulmazlık, kül fırtınası. Donma çok nadirdir ve sadece ekrandaki düşmanları dondurur.',
 
   // ── seviye ödülleri
   'LEVEL 5 — Full heal + permanent 10% damage': 'SEVİYE 5 — Tam şifa + kalıcı %10 hasar',
@@ -514,6 +517,9 @@ tr: {
 
 // ─────────────────────────────────────────────────────────── ESPAÑOL
 es: {
+  // ── sure birimleri (fmtPlay) + magaza
+  'h': 'h', 'min': 'min',
+  'Keen Ember': 'Brasa Afilada',
   'Waking the server, this can take a minute...': 'Despertando el servidor, puede tardar un minuto...',
   'Connecting to server...': 'Conectando al servidor...',
   'Delete online profile': 'Eliminar perfil en línea',
@@ -840,8 +846,8 @@ es: {
     '3 ranuras, cada una sube a Nv5. Los objetos duran solo la partida. Con las ranuras llenas, un objeto nuevo te pide soltar uno — pero solo tienes 3 OMISIONES; después tu equipo se bloquea y no caen objetos nuevos.',
   'Q and E. Unlock them with gold in the Abilities menu, then bind them.':
     'Q y E. Desbloquéalas con oro en el menú Habilidades y asígnalas.',
-  'Instant pickups: magnet, gold rain, rage, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.':
-    'Recogida instantánea: imán, lluvia de oro, furia, invencibilidad, tormenta de ceniza. La congelación es rarísima y solo afecta a los enemigos en pantalla.',
+  'Instant pickups: magnet, gold rain, rage, haste, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.':
+    'Recogida instantánea: imán, lluvia de oro, furia, velocidad, invencibilidad, tormenta de ceniza. La congelación es rarísima y solo afecta a los enemigos en pantalla.',
 
   'LEVEL 5 — Full heal + permanent 10% damage': 'NIVEL 5 — Cura total + 10% de daño permanente',
   'LEVEL 10 — Max health +30': 'NIVEL 10 — Vida máxima +30',
@@ -868,6 +874,9 @@ es: {
 
 // ─────────────────────────────────────────────────────────── DEUTSCH
 de: {
+  // ── sure birimleri (fmtPlay) + magaza
+  'h': 'Std', 'min': 'Min',
+  'Keen Ember': 'Scharfe Glut',
   'Waking the server, this can take a minute...': 'Server wird geweckt, das kann eine Minute dauern...',
   'Connecting to server...': 'Verbinde mit Server...',
   'Delete online profile': 'Online-Profil löschen',
@@ -1194,8 +1203,8 @@ de: {
     '3 Plätze, jeder steigt bis St5. Gegenstände gelten nur für den Lauf. Sind alle Plätze voll, fragt ein neuer Gegenstand, welchen du ablegst — aber du hast nur 3 ÜBERSPRÜNGE, danach sperrt deine Ausrüstung und es fällt nichts Neues.',
   'Q and E. Unlock them with gold in the Abilities menu, then bind them.':
     'Q und E. Im Fähigkeiten-Menü mit Gold freischalten und belegen.',
-  'Instant pickups: magnet, gold rain, rage, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.':
-    'Sofort-Aufnahmen: Magnet, Goldregen, Zorn, Unverwundbarkeit, Aschesturm. Frost ist sehr selten und friert nur Gegner auf dem Bildschirm ein.',
+  'Instant pickups: magnet, gold rain, rage, haste, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.':
+    'Sofort-Aufnahmen: Magnet, Goldregen, Zorn, Tempo, Unverwundbarkeit, Aschesturm. Frost ist sehr selten und friert nur Gegner auf dem Bildschirm ein.',
 
   'LEVEL 5 — Full heal + permanent 10% damage': 'STUFE 5 — Volle Heilung + dauerhaft 10% Schaden',
   'LEVEL 10 — Max health +30': 'STUFE 10 — Max. Leben +30',

@@ -50,7 +50,7 @@ const gameCanvas = makeCanvas();
 let OYUN_CTX = null;
 {
   const asil = gameCanvas.getContext;
-  gameCanvas.getContext = function () { const x = asil.call(this); if (!OYUN_CTX) OYUN_CTX = x; return x; };
+  gameCanvas.getContext = function () { const x = asil.call(this); if (!OYUN_CTX) { OYUN_CTX = x; global.__emberCtx = x; } return x; };
 }
 
 const winListeners = {};
@@ -1378,4 +1378,53 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
   }
   check('rehberdeki evre dakikalari sabitlerle ayni', yanlis.length === 0,
     { yanlis: [...new Set(yanlis)].slice(0, 8), beklenen: [...beklenen] });
+}
+
+// 87) STEAM DECK: 1280x800'de arayuz olceklenmemeli ve yazi 9 px'in altina dusmemeli.
+// Valve'in uyumluluk sarti: 1280x800'de metin en az 9 piksel. Arayuz olceklenirse
+// (uiS < 1) 9 px'lik yazi 6-7 px'e duser ve okunmaz olur.
+{
+  const oncekiW = global.innerWidth, oncekiH = global.innerHeight;
+  global.innerWidth = 1280; global.innerHeight = 800;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+  const ui = E.peekUi();
+  check('Steam Deck (1280x800): arayuz olceklenmiyor', ui.s === 1, { s: ui.s });
+
+  // Cizilen EN KUCUK yazi tipini olc
+  let enKucuk = 999;
+  const asilFill = OYUN_CTX.fillText;
+  Object.defineProperty(OYUN_CTX, 'font', {
+    configurable: true,
+    set(v) { const m = /(\d+(?:\.\d+)?)px/.exec(String(v)); if (m) enKucuk = Math.min(enKucuk, Number(m[1])); this._font = v; },
+    get() { return this._font; }
+  });
+  for (const ek2 of ['menu', 'charsel', 'guide', 'ach', 'profile', 'skills', 'skins', 'board', 'settings', 'perks']) {
+    E.cheat.ui('nav', ek2); E.step(3, 1/60);
+  }
+  E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+  delete OYUN_CTX.font;
+  OYUN_CTX.fillText = asilFill;
+  check('Steam Deck: en kucuk yazi >= 9 px', enKucuk >= 9, { enKucuk });
+
+  global.innerWidth = oncekiW; global.innerHeight = oncekiH;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+}
+
+// 88) OYUNCUYA GORUNEN HER METIN CANVAS'TA OLMALI.
+// index.html'de duran bir ipucu seridi vardi: canvas disinda oldugu icin tr()
+// onu hic gormuyor, dil ne secilirse secilsin INGILIZCE kaliyor ve dil denetimi
+// de fark etmiyordu. (Alex'in "sol alttaki bilgi menusu ingilizce" sikayeti buydu.)
+{
+  const html = fs.readFileSync(SRC.replace(/main\.js$/, 'index.html'), 'utf8');
+  // <script>, <style> ve <!-- --> disindaki govde metni
+  const govde = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<title[\s\S]*?<\/title>/gi, ' ')   // sekme/pencere basligi: marka adi, cevrilmez
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&[a-z]+;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  check('index.html govdesinde cevrilemez metin yok', govde === '', { govde: govde.slice(0, 120) });
 }

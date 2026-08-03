@@ -1469,7 +1469,7 @@
     { id: 'xpb',    name: 'Wisdom Dust',     color: '#7bd8ff', cost: 80,  desc: 'Permanent +25% XP (this run).',         buy() { runBuffs.xp = (runBuffs.xp || 0) + 0.25; } },
     { id: 'level',  name: 'Instant Level',   color: '#ffe9a8', cost: 100, desc: 'Gain +1 level instantly.',            buy() { xp += xpNext; } },
     { id: 'nuke',   name: 'Ash Storm',       color: '#ff5a4a', cost: 60,  desc: 'Incinerate every minion on screen.',    buy() { for (const e of enemies) if (!e.boss && e.type !== 'statue') hurtEnemy(e, 99999, true); addShake(10); } },
-    { id: 'crit',   name: 'Fortune Ember',   color: '#ff5a4a', cost: 85,  desc: 'Crit chance +12%.',                 buy() { player.crit = (player.crit || 0) + 0.12; } }
+    { id: 'crit',   name: 'Keen Ember',      color: '#ff5a4a', cost: 85,  desc: 'Crit chance +12%.',                 buy() { player.crit = (player.crit || 0) + 0.12; } }
   ];
   // Mağaza enflasyonu: dakika ilerledikçe fiyat artar (geç oyunda altın bolluğu dengelensin).
   // 0dk 1.00x · 5dk 1.25x · 10dk 1.50x · 15dk 1.85x · 20dk 2.30x  (tavan 3x)
@@ -3587,9 +3587,18 @@
     const m = Math.floor(t / 60), s = Math.floor(t % 60);
     return m + ':' + String(s).padStart(2, '0');
   }
+  // Oynanan sure. Kisaltmalar TURKCE gomuluydu ('2sa 15dk'); Ingilizce oynayan da
+  // onu goruyordu. Birim etiketleri artik dil tablosundan geliyor.
   function fmtPlay(sec) {
     const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
-    return h > 0 ? h + 'sa ' + m + 'dk' : m + 'dk';
+    return h > 0 ? h + tr('h') + ' ' + m + tr('min') : m + tr('min');
+  }
+  // Tarih. Bir yerde 'tr-TR' sabitti, digerinde sistem varsayilaniydi; ikisi de
+  // oyuncunun sectigi dile bagli degildi.
+  const DATE_LOCALE = { en: 'en-GB', tr: 'tr-TR', es: 'es-ES', de: 'de-DE' };
+  function fmtDate(ts) {
+    try { return new Date(ts).toLocaleDateString(DATE_LOCALE[meta.lang || 'en'] || undefined); }
+    catch (e) { return new Date(ts).toLocaleDateString(); }
   }
   // Tek noktadan yerellestirme: her fillText/strokeText cagrisi tr()'den gecer.
   // Boylece 500'e yakin cagri yerini elle degistirmeye gerek kalmiyor ve yeni
@@ -4875,7 +4884,7 @@
     y = head('GEAR', LX, y, '#bfe4ff');
     y = line('ITEMS', '3 slots, each upgrades to Lv5. Items are run-only. When your slots are full a new item asks you to drop one \u2014 but you only get 3 SKIPS, after which your loadout locks and no new items drop.', LX, y, '#bfe4ff');
     y = line('ABILITIES', 'Q and E. Unlock them with gold in the Abilities menu, then bind them.', LX, y, '#bfe4ff');
-    y = line('POWER-UPS', 'Instant pickups: magnet, gold rain, rage, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.', LX, y, '#bfe4ff');
+    y = line('POWER-UPS', 'Instant pickups: magnet, gold rain, rage, haste, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.', LX, y, '#bfe4ff');
 
     // ═══ SAĞ SÜTUN
     let ry = py + 84;
@@ -5090,7 +5099,7 @@
       ctx.fillText(a.name, x + 46, y + 28);
       ctx.fillStyle = got ? '#c7d3ea' : '#5a6b8c'; ctx.font = '500 11px system-ui';
       wrapText(a.desc, x + 46, y + 46, cw2 - 56, 14);
-      if (got) { ctx.fillStyle = '#5a6b8c'; ctx.font = '500 10px system-ui'; ctx.fillText(new Date(got).toLocaleDateString('tr-TR'), x + 46, y + 76); }
+      if (got) { ctx.fillStyle = '#5a6b8c'; ctx.font = '500 10px system-ui'; ctx.fillText(fmtDate(got), x + 46, y + 76); }
     }
   }
 
@@ -5210,7 +5219,7 @@
       ctx.fillStyle = '#9fb2d6'; ctx.font = '500 13px system-ui';
       ctx.fillText(fmtTime(r.t), gx + gw * 0.58, ry + 18);
       ctx.fillText('Lv ' + r.l, gx + gw * 0.72, ry + 18);
-      ctx.fillText(new Date(r.d).toLocaleDateString(), gx + gw * 0.86, ry + 18);
+      ctx.fillText(fmtDate(r.d), gx + gw * 0.86, ry + 18);
     }
   }
 
@@ -5686,7 +5695,6 @@
       stepSim(dt);
       draw();
     } catch (err) {
-      lastErr = String(err && err.message || err);
       lastErr = String(err && err.message || err);
       if (errCount++ < 5) console.error('EMBER frame error (game continues):', err);
       try { ctx.restore(); } catch (e) {}          // yarım kalan save/clip durumunu toparla

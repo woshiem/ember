@@ -142,6 +142,11 @@ const values = new Set(Object.keys(table).map(k => table[k]));
 const isTranslated = v => {
   if (values.has(v)) return true;
   for (const val of values) if (val.length > 6 && v.indexOf(val) >= 0) return true;   // '... 1/2' gibi ekli hâller
+  // SAYI + ÇEVRİLMİŞ BİRİM: '0 min', '2sa 15dk' gibi diziler birimi zaten tablodan
+  // alıyor. İspanyolcada 'min' → 'min' olduğu için dize İngilizce hâliyle AYNI
+  // kalıyor ve yanlışlıkla "çevrilmemiş" sayılıyordu.
+  const cip = v.replace(/[\d\s]/g, '');
+  if (cip && values.has(cip)) return true;
   return false;
 };
 
