@@ -37,6 +37,7 @@ window.EMBER_LANGS = [
 // those can never have an exact entry because the number changes every frame.
 window.EMBER_WORDS = {
   tr: [
+    ['Privacy policy: ', 'Gizlilik politikası: '],
     ['1 / 2 / 3   or   CLICK', '1 / 2 / 3   ya da   TIKLA'],
     [' = banish this card for the run (', ' = bu kartı bu koşuda sürgün et ('],
     [' unlocked! (record level ', ' açıldı! (rekor seviye '],
@@ -67,6 +68,7 @@ window.EMBER_WORDS = {
     ['THREAT ', 'TEHDİT '], [' INCOMING', ' YAKLAŞIYOR'], [' or ', ' ya da ']
   ],
   es: [
+    ['Privacy policy: ', 'Política de privacidad: '],
     ['1 / 2 / 3   or   CLICK', '1 / 2 / 3   o   CLIC'],
     [' = banish this card for the run (', ' = destierra esta carta en la partida ('],
     [' unlocked! (record level ', ' desbloqueado! (nivel récord '],
@@ -97,6 +99,7 @@ window.EMBER_WORDS = {
     ['THREAT ', 'AMENAZA '], [' INCOMING', ' SE ACERCA'], [' or ', ' o ']
   ],
   de: [
+    ['Privacy policy: ', 'Datenschutzerklärung: '],
     ['1 / 2 / 3   or   CLICK', '1 / 2 / 3   oder   KLICK'],
     [' = banish this card for the run (', ' = diese Karte für den Lauf verbannen ('],
     [' unlocked! (record level ', ' freigeschaltet! (Rekordstufe '],
@@ -442,7 +445,7 @@ tr: {
 
   // ── düşmanlar
       'chases': 'kovalar', 'heavy': 'ağır', 'huge tank': 'dev tank', 'rich loot': 'zengin ganimet',
-  '10 min+': '10 dk+', '15 min+': '15 dk+',
+  '8 min+': '8 dk+', '13 min+': '13 dk+',
   'GOLEM': 'GOLEM',     'WRAITH': 'HAYALET', 'REAPER': 'KARA HAYALET',
   'INFERNO': 'CEHENNEM',
     'Curse': 'Lanet', 'Greed': 'Açgözlü', 'Wisdom': 'Bilge', 'Quicksilver': 'Cıva', 'Marksman': 'Nişancı',
@@ -457,10 +460,10 @@ tr: {
   'GOAL': 'AMAÇ', 'ENEMIES': 'DÜŞMANLAR', 'GEAR': 'TEÇHİZAT', 'CONTROLS': 'KONTROLLER',
   'ITEMS': 'İTEMLER', 'POWER-UPS': 'GÜÇLER', 'MONOLITH': 'MEZAR TAŞI', 'MERCHANT': 'TÜCCAR',
   'BOSS': 'BOSS', 'COMBO': 'KOMBO',
-  'AFTER MINUTE 10': '10. DAKİKADAN SONRA',
+  'AFTER MINUTE 8': '8. DAKİKADAN SONRA',
   'The horde is rabid. How long can you last?': 'Sürü kudurmuş. Ne kadar dayanabilirsin?',
-  'There is no victory — the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 10 it steps up every single minute. Death is inevitable — the question is how long you delay it.':
-    'Zafer yok — koşunun sonu yok. Tek skorun ÜSTTEKİ SAYAÇ. Zorluk seviyeye değil SÜREYE göre artar; 10. dakikadan sonra her dakika bir kademe yükselir. Ölüm kaçınılmaz — soru şu: onu ne kadar geciktirebilirsin?',
+  'There is no victory — the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 8 it steps up every single minute. Death is inevitable — the question is how long you delay it.':
+    'Zafer yok — koşunun sonu yok. Tek skorun ÜSTTEKİ SAYAÇ. Zorluk seviyeye değil SÜREYE göre artar; 8. dakikadan sonra her dakika bir kademe yükselir. Ölüm kaçınılmaz — soru şu: onu ne kadar geciktirebilirsin?',
   'Enemies drop green embers. Collect them, level up, then pick one of 3 cards. Press R to reroll (costs gold).':
     'Düşmanlar yeşil köz düşürür. Topla, seviye atla, sonra 3 karttan birini seç. Yenilemek için R (altına mal olur).',
   'Back-to-back kills multiply your score. The longer you avoid damage, the more damage you deal.':
@@ -471,10 +474,10 @@ tr: {
     'Yeşil XP topla, kalpleri kap, altını biriktir!   ·   L’ye basılı tut — menüye dön',
   'WASD move  ·  auto fire  ·  Q/E abilities  ·  R reroll cards  ·  M mute  ·  hold L to abandon the run. The game NEVER pauses.':
     'WASD hareket  ·  otomatik ateş  ·  Q/E yetenek  ·  R kart yenile  ·  M sessiz  ·  koşuyu bırakmak için L’ye basılı tut. Oyun ASLA durmaz.',
-  'Every 2 minutes, up to minute 10. The horde does NOT stop when a boss lands — it gets worse. Reward: chest + item + gold.':
-    'Boss geldiğinde sürü DURMAZ — ortalık daha da kızışır. 10. dakikaya kadar her 2 dakikada bir. Ödül: sandık + item + altın.',
-  'No more bosses. WRAITHS take over instead: massive health, brutal damage, drifting toward you. At minute 15 the REAPER joins them.':
-    'Artık boss yok. Yerlerini HAYALETLER alır: devasa can, acımasız hasar, sana doğru süzülürler. 15. dakikada KARA HAYALET de katılır.',
+  'Every 2 minutes, up to minute 8. The horde does NOT stop when a boss lands — it gets worse. Reward: chest + item + gold.':
+    'Boss geldiğinde sürü DURMAZ — ortalık daha da kızışır. 8. dakikaya kadar her 2 dakikada bir. Ödül: sandık + item + altın.',
+  'No more bosses. WRAITHS take over instead: massive health, brutal damage, drifting toward you. At minute 13 the REAPER joins them.':
+    'Artık boss yok. Yerlerini HAYALETLER alır: devasa can, acımasız hasar, sana doğru süzülürler. 13. dakikada KARA HAYALET de katılır.',
   'Nothing new arrives now — they just get stronger.': 'Artık yeni bir şey gelmez — sadece güçlenirler.',
   '3 slots, each upgrades to Lv5. Items are run-only. When your slots are full a new item asks you to drop one — but you only get 3 SKIPS, after which your loadout locks and no new items drop.':
     '3 yuva, her biri Sv5’e kadar yükselir. İtemler sadece o koşuya özeldir. Yuvalar dolunca yeni item birini bırakmanı ister — ama sadece 3 ATLAMA hakkın var, sonrasında kuşanımın kilitlenir ve yeni item düşmez.',
@@ -803,7 +806,7 @@ es: {
   'LETHAL PHASE': 'FASE LETAL', 'END OF ASHES': 'FIN DE LAS CENIZAS', 'APOCALYPSE': 'APOCALIPSIS',
 
       'chases': 'persigue', 'heavy': 'pesado', 'huge tank': 'tanque enorme', 'rich loot': 'buen botín',
-  '10 min+': '10 min+', '15 min+': '15 min+',
+  '8 min+': '8 min+', '13 min+': '13 min+',
   'GOLEM': 'GÓLEM',     'WRAITH': 'ESPECTRO', 'REAPER': 'SEGADOR',
   'INFERNO': 'INFIERNO',
     'Curse': 'Maldición', 'Greed': 'Codicia', 'Wisdom': 'Sabiduría', 'Quicksilver': 'Azogue', 'Marksman': 'Tirador',
@@ -814,10 +817,10 @@ es: {
   'GOAL': 'OBJETIVO', 'ENEMIES': 'ENEMIGOS', 'GEAR': 'EQUIPO', 'CONTROLS': 'CONTROLES',
   'ITEMS': 'OBJETOS', 'POWER-UPS': 'MEJORAS', 'MONOLITH': 'MONOLITO', 'MERCHANT': 'MERCADER',
   'BOSS': 'JEFE', 'COMBO': 'COMBO',
-  'AFTER MINUTE 10': 'TRAS EL MINUTO 10',
+  'AFTER MINUTE 8': 'TRAS EL MINUTO 8',
   'The horde is rabid. How long can you last?': 'La horda está rabiosa. ¿Cuánto aguantarás?',
-  'There is no victory — the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 10 it steps up every single minute. Death is inevitable — the question is how long you delay it.':
-    'No hay victoria — la partida es infinita. Tu única puntuación es el CRONÓMETRO DE ARRIBA. La dificultad sube con el TIEMPO, no con el nivel; tras el minuto 10 sube cada minuto. La muerte es inevitable — la pregunta es cuánto la retrasas.',
+  'There is no victory — the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 8 it steps up every single minute. Death is inevitable — the question is how long you delay it.':
+    'No hay victoria — la partida es infinita. Tu única puntuación es el CRONÓMETRO DE ARRIBA. La dificultad sube con el TIEMPO, no con el nivel; tras el minuto 8 sube cada minuto. La muerte es inevitable — la pregunta es cuánto la retrasas.',
   'Enemies drop green embers. Collect them, level up, then pick one of 3 cards. Press R to reroll (costs gold).':
     'Los enemigos sueltan brasas verdes. Recógelas, sube de nivel y elige 1 de 3 cartas. Pulsa R para cambiar (cuesta oro).',
   'Back-to-back kills multiply your score. The longer you avoid damage, the more damage you deal.':
@@ -828,10 +831,10 @@ es: {
     '¡Recoge XP verde, coge corazones, guarda oro!   ·   Mantén L — volver al menú',
   'WASD move  ·  auto fire  ·  Q/E abilities  ·  R reroll cards  ·  M mute  ·  hold L to abandon the run. The game NEVER pauses.':
     'WASD mover  ·  disparo automático  ·  Q/E habilidades  ·  R cambiar cartas  ·  M silencio  ·  mantén L para abandonar. El juego NUNCA se pausa.',
-  'Every 2 minutes, up to minute 10. The horde does NOT stop when a boss lands — it gets worse. Reward: chest + item + gold.':
-    'La horda NO se detiene cuando llega un jefe — todo se pone peor. Cada 2 minutos hasta el minuto 10. Recompensa: cofre + objeto + oro.',
-  'No more bosses. WRAITHS take over instead: massive health, brutal damage, drifting toward you. At minute 15 the REAPER joins them.':
-    'Se acabaron los jefes. Ahora mandan los ESPECTROS: vida enorme, daño brutal, flotando hacia ti. En el minuto 15 se une el SEGADOR.',
+  'Every 2 minutes, up to minute 8. The horde does NOT stop when a boss lands — it gets worse. Reward: chest + item + gold.':
+    'La horda NO se detiene cuando llega un jefe — todo se pone peor. Cada 2 minutos hasta el minuto 8. Recompensa: cofre + objeto + oro.',
+  'No more bosses. WRAITHS take over instead: massive health, brutal damage, drifting toward you. At minute 13 the REAPER joins them.':
+    'Se acabaron los jefes. Ahora mandan los ESPECTROS: vida enorme, daño brutal, flotando hacia ti. En el minuto 13 se une el SEGADOR.',
   'Nothing new arrives now — they just get stronger.': 'Ya no llega nada nuevo — solo se hacen más fuertes.',
   '3 slots, each upgrades to Lv5. Items are run-only. When your slots are full a new item asks you to drop one — but you only get 3 SKIPS, after which your loadout locks and no new items drop.':
     '3 ranuras, cada una sube a Nv5. Los objetos duran solo la partida. Con las ranuras llenas, un objeto nuevo te pide soltar uno — pero solo tienes 3 OMISIONES; después tu equipo se bloquea y no caen objetos nuevos.',
@@ -1157,7 +1160,7 @@ de: {
   'LETHAL PHASE': 'TÖDLICHE PHASE', 'END OF ASHES': 'ENDE DER ASCHE', 'APOCALYPSE': 'APOKALYPSE',
 
       'chases': 'jagt', 'heavy': 'schwer', 'huge tank': 'riesiger Tank', 'rich loot': 'reiche Beute',
-  '10 min+': '10 Min+', '15 min+': '15 Min+',
+  '8 min+': '8 Min+', '13 min+': '13 Min+',
   'GOLEM': 'GOLEM',     'WRAITH': 'GEIST', 'REAPER': 'SCHNITTER',
   'INFERNO': 'INFERNO',
     'Curse': 'Fluch', 'Greed': 'Gier', 'Wisdom': 'Weisheit', 'Quicksilver': 'Quecksilber', 'Marksman': 'Scharfschütze',
@@ -1168,10 +1171,10 @@ de: {
   'GOAL': 'ZIEL', 'ENEMIES': 'GEGNER', 'GEAR': 'AUSRÜSTUNG', 'CONTROLS': 'STEUERUNG',
   'ITEMS': 'GEGENSTÄNDE', 'POWER-UPS': 'BOOSTER', 'MONOLITH': 'MONOLITH', 'MERCHANT': 'HÄNDLER',
   'BOSS': 'BOSS', 'COMBO': 'COMBO',
-  'AFTER MINUTE 10': 'NACH MINUTE 10',
+  'AFTER MINUTE 8': 'NACH MINUTE 8',
   'The horde is rabid. How long can you last?': 'Die Horde ist tollwütig. Wie lange hältst du durch?',
-  'There is no victory — the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 10 it steps up every single minute. Death is inevitable — the question is how long you delay it.':
-    'Es gibt keinen Sieg — der Lauf ist endlos. Deine einzige Wertung ist die UHR OBEN. Die Schwierigkeit steigt mit der ZEIT, nicht mit der Stufe; nach Minute 10 steigt sie jede Minute. Der Tod ist unvermeidlich — die Frage ist, wie lange du ihn hinauszögerst.',
+  'There is no victory — the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 8 it steps up every single minute. Death is inevitable — the question is how long you delay it.':
+    'Es gibt keinen Sieg — der Lauf ist endlos. Deine einzige Wertung ist die UHR OBEN. Die Schwierigkeit steigt mit der ZEIT, nicht mit der Stufe; nach Minute 8 steigt sie jede Minute. Der Tod ist unvermeidlich — die Frage ist, wie lange du ihn hinauszögerst.',
   'Enemies drop green embers. Collect them, level up, then pick one of 3 cards. Press R to reroll (costs gold).':
     'Gegner lassen grüne Gluten fallen. Sammle sie, steige auf und wähle 1 von 3 Karten. R für Neuwahl (kostet Gold).',
   'Back-to-back kills multiply your score. The longer you avoid damage, the more damage you deal.':
@@ -1182,10 +1185,10 @@ de: {
     'Sammle grüne XP, schnapp dir Herzen, sichere Gold!   ·   L halten — zurück zum Menü',
   'WASD move  ·  auto fire  ·  Q/E abilities  ·  R reroll cards  ·  M mute  ·  hold L to abandon the run. The game NEVER pauses.':
     'WASD bewegen  ·  Autofeuer  ·  Q/E Fähigkeiten  ·  R Karten neu  ·  M stumm  ·  L halten zum Abbrechen. Das Spiel pausiert NIE.',
-  'Every 2 minutes, up to minute 10. The horde does NOT stop when a boss lands — it gets worse. Reward: chest + item + gold.':
-    'Die Horde stoppt NICHT, wenn ein Boss kommt — es wird noch heißer. Alle 2 Minuten bis Minute 10. Belohnung: Truhe + Gegenstand + Gold.',
-  'No more bosses. WRAITHS take over instead: massive health, brutal damage, drifting toward you. At minute 15 the REAPER joins them.':
-    'Keine Bosse mehr. Stattdessen übernehmen GEISTER: enormes Leben, brutaler Schaden, sie treiben auf dich zu. Ab Minute 15 kommt der SCHNITTER dazu.',
+  'Every 2 minutes, up to minute 8. The horde does NOT stop when a boss lands — it gets worse. Reward: chest + item + gold.':
+    'Die Horde stoppt NICHT, wenn ein Boss kommt — es wird noch heißer. Alle 2 Minuten bis Minute 8. Belohnung: Truhe + Gegenstand + Gold.',
+  'No more bosses. WRAITHS take over instead: massive health, brutal damage, drifting toward you. At minute 13 the REAPER joins them.':
+    'Keine Bosse mehr. Stattdessen übernehmen GEISTER: enormes Leben, brutaler Schaden, sie treiben auf dich zu. Ab Minute 13 kommt der SCHNITTER dazu.',
   'Nothing new arrives now — they just get stronger.': 'Jetzt kommt nichts Neues mehr — sie werden nur stärker.',
   '3 slots, each upgrades to Lv5. Items are run-only. When your slots are full a new item asks you to drop one — but you only get 3 SKIPS, after which your loadout locks and no new items drop.':
     '3 Plätze, jeder steigt bis St5. Gegenstände gelten nur für den Lauf. Sind alle Plätze voll, fragt ein neuer Gegenstand, welchen du ablegst — aber du hast nur 3 ÜBERSPRÜNGE, danach sperrt deine Ausrüstung und es fällt nichts Neues.',

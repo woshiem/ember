@@ -1179,9 +1179,9 @@
     { at: 840,  name: 'INFERNO',       desc: 'Past this point is legend territory.',                     color: '#ffd700' },
     { at: 1020, name: 'END OF ASHES',  desc: 'Nobody has lasted this long.',                           color: '#ff6ad5' }
   ];
-  // SONSUZ tırmanış: 10. dakikaya kadar 1x, sonrasında her 60 saniyede ~1.5x katlanır.
+  // SONSUZ tırmanış: 8. dakikaya kadar 1x, sonrasında her 60 saniyede ~1.5x katlanır.
   // 12dk ≈ 2.3x · 15dk ≈ 7.6x · 20dk ≈ 58x · 25dk ≈ 440x → ölüm er ya da geç kaçınılmaz.
-  // 10. dakikadan sonra her TAM DAKİKADA bir basamak: 1.5x, 2.25x, 3.4x, 5x ...
+  // 8. dakikadan sonra her TAM DAKİKADA bir basamak: 1.5x, 2.25x, 3.4x, 5x ...
   // (sürekli formül yerine basamak: oyuncu "yine zorlaştı" anını net hissediyor)
   const lateMinute = () => (time < CONTENT_END ? 0 : Math.floor((time - CONTENT_END) / 60) + 1);
   function phaseMul() {
@@ -1527,11 +1527,22 @@
   }
   function spawnBoss() {
     const p = edgePos(), def = BOSSES[bossTier], m = menace();
-    const hp = (700 + time * 9) * Math.max(1, m * 0.55);   // süre bazlı boss canı
+    // BOSS CANI — oyuncunun guc egrisine gore.
+    // Eskiden `max(1, m * 0.55)` idi: menace sureyle ussel buyudugu icin boss cani
+    // bir kosu boyunca 21 KAT artiyordu (3.011 -> 63.517), oyuncunun hasari ise
+    // ancak 2-3 kat. Olculen sonuc: full build'de 2. dk boss'u 7 saniyede oluyor
+    // (dovus yok), 8. dk boss'u 46 saniye suruyor (bitmek bilmiyor).
+    // Menace'in payi ciddi sekilde yumusatildi; sureye bagli taban egriyi zaten
+    // dogru sekilde tasiyor. Yeni olcum: her boss ~15-20 saniyelik bir dovus.
+    const hp = (700 + time * 9) * (2.2 + Math.pow(Math.max(1, m), 0.35));
     const count = clamp(challengeMul, 1, 4);   // 1 sunak -> 2 boss, 2 sunak -> 4 boss
     const mk = (px2, py2, extra) => Object.assign({
       boss: true, type: 'boss', tier: bossTier, name: def.name, color: def.color,
-      x: px2, y: py2, r: 40, hp, maxHp: hp, speed: 62, dmg: 25 * (1 + (m - 1) * 0.30), score: 500, xpv: 5,
+      // Temas hasari: erken oyunda daha sert, gec oyunda daha az firlamis.
+      // 25*(1+(m-1)*0.30) 2. dakikada 40 (canin %18'i, onemsiz), 8. dakikada 188
+      // (%83, neredeyse aninda olum) veriyordu. Yeni egri 37 -> 107: boss'a degmek
+      // kosunun her yerinde AGIR bir ceza, ama hicbir yerde "bir dokunusta bitti" degil.
+      x: px2, y: py2, r: 40, hp, maxHp: hp, speed: 62, dmg: 30 * (1 + (m - 1) * 0.12), score: 500, xpv: 5,
       ocd: 0, ph: rand(0, TAU), rot: 0, ang: 0,
       // KRITIK: boss'lar ekran-giris kapisindan MUAF. Kendi uyari bannerlari var ve
       // bazi boss AI'lari kenarda duruyor -> 'entered' hic true olmayip OLUMSUZ kaliyorlardi.
@@ -1549,13 +1560,24 @@
   // varken ikisinin mermisi de birincinin konumundan cikiyordu.
   // Boss bar blogunun bittigi Y. Toast'lar bunun ALTINDAN baslar; eskiden sabit
   // tahmin kullaniliyordu ve 4 boss'ta yazilar barlarin uzerine biniyordu.
+  // Boss barlari SURE gostergesinin altindan baslar. Olumcul evrede sure, centikli
+  // altin bir panoya donusup 14-74 px arasini kapliyor, altina da "TIME SURVIVED"
+  // yazisi geliyor (y=88). Boss bari sabit 46'dan basladigi icin ad ve can bari tam
+  // bu panonun altinda kaliyordu — 8. dakikayi gecen boss'larda okunmuyordu.
+  const bossBarTop = () => (time >= CONTENT_END ? 98 : 52);
+  const bossRowH = () => (liveBosses().length > 2 ? 24 : 34);
   function bossBarBottom() {
     const n = liveBosses().length;
     if (!n) return 0;
-    return 46 + n * (n > 2 ? 24 : 34) + 14;
+    return bossBarTop() + n * bossRowH() + 14;
   }
   function bossShoot(src, a, spd) {
-    ebullets.push({ x: src.x + Math.cos(a) * src.r, y: src.y + Math.sin(a) * src.r, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 7, dmg: 12, life: 7 });
+    // Mermi hasari boss'un KENDI hasarindan turuyor. Sabit 12 idi ve hic buyumuyordu:
+    // 8. dakikada oyuncunun cani 150+, zirhi var — mesafeden dovusen boss'lar (Gozcu,
+    // Kristal, Kaos) hicbir sey yapamiyordu. Temas hasari zaten sureyle olcekleniyordu,
+    // mermi de ayni egriyi izlesin.
+    const dmg = Math.max(10, Math.round((src.dmg || 30) * 0.22));
+    ebullets.push({ x: src.x + Math.cos(a) * src.r, y: src.y + Math.sin(a) * src.r, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 7, dmg, life: 7 });
   }
   function updateBossAI(e, dt, ang, dp) {
     e.rot += dt * 0.8;
@@ -1625,7 +1647,17 @@
         for (let i = 0; i < 4; i++) bossShoot(e, e.rot * 2.5 + i * Math.PI / 2, 180);   // dönen spiral
       }
     }
-    e.x = clamp(e.x, -60, W + 60); e.y = clamp(e.y, -60, H + 60);
+    // BOSS ARENADAN CIKAMAZ.
+    // Eskiden -60..W+60'a kirpiliyordu. Gozcu Krali (tier 1) oyuncu 250 px'e
+    // yaklasinca geri cekiliyor; bos alan bitince bu kirpmaya yaslanip yari yariya
+    // ekran disinda asili kaliyordu. Orada ne vuruyor (uzakta) ne vuruluyor (90
+    // ufaklik varken hicbir zaman "en yakin hedef" degil) — ve OLMEDIGI icin
+    // anyBoss() surekli true kalip SONRAKI BOSSLARIN HIC DOGMAMASINA yol aciyordu.
+    // Disaridan girmesine izin var; bir kez iceri girdikten sonra disari cikamaz.
+    const pay = e.r * 0.75;
+    if (!e.arenada && e.x > pay && e.x < W - pay && e.y > pay && e.y < H - pay) e.arenada = 1;
+    if (e.arenada) { e.x = clamp(e.x, pay, W - pay); e.y = clamp(e.y, pay, H - pay); }
+    else { e.x = clamp(e.x, -60, W + 60); e.y = clamp(e.y, -60, H + 60); }
   }
   function onBossDeath(e) {
     if (!meta.counters) meta.counters = { bosses: 0, statues: 0 };
@@ -1657,9 +1689,18 @@
     }
   }
 
+  // Otomatik nisan GOVDEYE gore en yakini secer, merkeze gore degil.
+  // Merkez mesafesi kullanilinca 40 px yaricapli bir boss, yaninda duran 9 px'lik
+  // ufakliktan hep "daha uzak" cikiyordu: 90 kisilik surunun ortasindaki boss hicbir
+  // zaman hedef secilmiyor, sadece serpinti hasari aliyordu. Kenar mesafesi hem dogru
+  // hem de iri hedefleri hak ettikleri kadar one cikariyor.
   function nearestEnemy() {
     let bd = Infinity, bst = null;
-    for (const e of enemies) { if (e.flee) continue; const d = dist2(player.x, player.y, e.x, e.y); if (d < bd) { bd = d; bst = e; } }
+    for (const e of enemies) {
+      if (e.flee) continue;
+      const d = Math.sqrt(dist2(player.x, player.y, e.x, e.y)) - e.r;
+      if (d < bd) { bd = d; bst = e; }
+    }
     return bst;
   }
 
@@ -1775,6 +1816,9 @@
     return 'http://localhost:3020';
   })();
   const API_URL = () => meta.api || API_FALLBACK;
+  // Gizlilik politikasi web derlemesiyle birlikte yayinlaniyor (build.mjs privacy.html'i
+  // kopyalar) ve Steamworks magaza sayfasinda da ayni adres kullanilir.
+  const PRIVACY_URL = 'https://ember-coral-ten.vercel.app/privacy.html';
   // up: null = henuz bilinmiyor, true = sunucu ayakta, false = ulasilamiyor.
   // downAt: en son ne zaman ulasilamadi (kisa sure tekrar deneme yapmamak icin).
   const online = { board: null, boardAt: 0, friends: null, friendsAt: 0, up: null, downAt: 0, checkedAt: 0, probing: false };
@@ -2043,7 +2087,7 @@
         flash = 0.7; addShake(7); SFX.wave();
       }
     }
-    // 10. dakikadan sonra HER DAKİKA bir basamak: net duyuru + ekran sarsıntısı.
+    // 8. dakikadan sonra HER DAKİKA bir basamak: net duyuru + ekran sarsıntısı.
     // (İsimli faz duyurusunun düştüğü dakikada tekrar bağırmasın diye kontrol var.)
     const lm = lateMinute();
     if (lm > 0 && !phaseShown['m' + lm]) {
@@ -2068,10 +2112,14 @@
     }
     if (!meta.seenTut && time >= 8) { meta.seenTut = true; saveMeta(); }
     // BOSS: her 2 dakikada bir (süre bazlı — seviyeden bağımsız).
-    // 10. dakikadan SONRA boss YOK — o noktadan itibaren sahnenin yıldızı hayaletler
+    // 8. dakikadan SONRA boss YOK — o noktadan itibaren sahnenin yıldızı hayaletler
     // (HAYALET / KARA HAYALET). Boss araya girip onları gölgede bırakmasın.
     // Meydan okuma boss SAYISINI ikiye katliyor (spawnBoss), araligi degil.
-    if (time < CONTENT_END && time >= nextBossAt && !anyBoss() && bossWarnT <= 0) { bossPending = true; nextBossAt += 120; }
+    // Zamani gelen boss, sahnede hala eski bir boss VARSA erteleniyordu. Kacan bir
+    // boss olmedigi surece takvim komple duruyor ve oyuncu 4./6./8. dakika boss'unu
+    // hic gormuyordu. Artik gecikme birikmiyor: sira geldiyse kaydediliyor, sahne
+    // temizlenir temizlenmez cikiyor.
+    if (time < CONTENT_END && time >= nextBossAt && bossWarnT <= 0) { bossPending = true; nextBossAt += 120; }
     if (bossPending && !anyBoss() && bossWarnT <= 0) startBossWarning();
     if (bossWarnT > 0) { bossWarnT -= dt; if (bossWarnT <= 0) spawnBoss(); }
     if (magnetAllT > 0) magnetAllT -= dt;
@@ -2367,7 +2415,18 @@
       if (e.frz > 0) e.frz -= dt;                             // dondurma sayacı (düşman başına)
       // ekrana yeterince girdi mi? (bir kez true olur, geri dönmez)
       e.hitT = (e.hitT === undefined ? 99 : e.hitT) + dt;
-      if (!e.entered && e.x > ENTER_DEPTH && e.x < W - ENTER_DEPTH && e.y > ENTER_DEPTH && e.y < H - ENTER_DEPTH) e.entered = 1;
+      if (!e.entered) {
+        if (e.x > ENTER_DEPTH && e.x < W - ENTER_DEPTH && e.y > ENTER_DEPTH && e.y < H - ENTER_DEPTH) e.entered = 1;
+        else if (e.x > e.r && e.x < W - e.r && e.y > e.r && e.y < H - e.r) {
+          // KENARA YASLANAN DUSMAN KILITLENIYORDU. ENTER_DEPTH bandi 58 px; kendini
+          // kenardan 20 px'e sabitleyen hazine goblini oraya HIC giremiyor, dolayisiyla
+          // 'entered' hic 1 olmuyor ve hurtEnemy en basta donuyordu: kosedeki goblin
+          // sonsuza kadar dokunulmaz. Govdesi tamamen ekrandaysa kisa bir bekleme
+          // sonunda yine de "girdi" say — nedeni gorunurluk, derinlik degil.
+          e.girisT = (e.girisT || 0) + dt;
+          if (e.girisT > 0.35) e.entered = 1;
+        } else e.girisT = 0;
+      }
       // SINIF KARTI etkileri: süreli hasarlar (yanma / kanama / zehir)
       if (e.burn > 0)  { e.burn -= dt;  hurtEnemy(e, (player.burn || 6) * dt, true);  if (Math.random() < dt * 6) addParticles(e.x, e.y, '#ff7a3a', 1, 60); }
       if (e.bleed > 0) { e.bleed -= dt; hurtEnemy(e, (player.bleed || 10) * dt, true); if (Math.random() < dt * 5) addParticles(e.x, e.y, '#ff5a7a', 1, 60); }
@@ -2432,9 +2491,16 @@
             e.x += Math.cos(ang) * sp * dt; e.y += Math.sin(ang) * sp * dt;
             if (dp < player.r + e.r + 6) e.hp = 0, e.blow = true;   // patlamayı tetikle (ölüm işlemesinde)
           } else if (e.type === 'treasure') {        // hazine: oyuncudan kaçar, süresi dolunca kaçıp gider
+            // Kenar payi govdesinden GENIS: kenara yapisip yari yari gorunmez olmasin,
+            // hem de vurulabilir bandin icinde kalsin. Yan kacis da sinirlaniyordu
+            // (once kirpiliyor sonra kirpilmadan ekleniyordu — bir kare disari tasabiliyordu).
+            const pay = e.r + 24;
             const flx = e.x - Math.cos(ang) * sp * dt, fly = e.y - Math.sin(ang) * sp * dt;
-            e.x = clamp(flx, 20, W - 20); e.y = clamp(fly, 20, H - 20);
-            if (Math.abs(flx - e.x) > 0.1) e.x += Math.cos(ang + Math.PI / 2) * sp * dt;   // köşeye sıkışınca yan kaç
+            e.x = clamp(flx, pay, W - pay); e.y = clamp(fly, pay, H - pay);
+            if (Math.abs(flx - e.x) > 0.1) {          // köşeye sıkıştı: kenar boyunca yana kaç
+              e.y = clamp(e.y + Math.sin(ang + Math.PI / 2) * sp * dt, pay, H - pay);
+              e.x = clamp(e.x + Math.cos(ang + Math.PI / 2) * sp * dt, pay, W - pay);
+            }
             e.ttl -= dt;
             if (e.ttl <= 0) { addParticles(e.x, e.y, '#ffd700', 14, 200); enemies.splice(i, 1); toast('The treasure escaped!'); continue; }
           } else {
@@ -4226,8 +4292,11 @@
       notchRect(x, y, w, h, r); ctx.stroke(); ctx.globalAlpha = 1;
     }
   }
-  function panel(title) {
-    const pw = Math.min(880, W - 60), ph = H - 150, px = (W - pw) / 2, py = 84;
+  // maxH: panelin ICERIGI kadar yuksek olmasini isteyen ekranlar icin. Yukseklik
+  // her zaman H-150 idi; 1080p'de Ayarlar paneli icerigi bitince 450 px bos cerceve
+  // birakiyordu. Uzun ekranlar (rehber, karakter secimi) parametreyi vermez.
+  function panel(title, maxH) {
+    const pw = Math.min(880, W - 60), ph = Math.min(H - 150, maxH || Infinity), px = (W - pw) / 2, py = 84;
     panelBg(px, py, pw, ph, 16);
     ctx.textAlign = 'center'; ctx.fillStyle = THEME.acc2; ctx.font = '24px ' + HF;
     ctx.fillText(title, W / 2, py + 40);
@@ -4796,7 +4865,7 @@
     let y = py + 84;
     y = head('GOAL', LX, y, '#ffd700');
     ctx.fillStyle = '#b9b2a8'; ctx.font = '500 12px system-ui';
-    y = wrapText('There is no victory \u2014 the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 10 it steps up every single minute. Death is inevitable \u2014 the question is how long you delay it.', LX + 18, y, colW - 20, 17) + 30;
+    y = wrapText('There is no victory \u2014 the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 8 it steps up every single minute. Death is inevitable \u2014 the question is how long you delay it.', LX + 18, y, colW - 20, 17) + 30;
 
     y = head('CORE LOOP', LX, y, '#7bffce');
     y = line('XP', 'Enemies drop green embers. Collect them, level up, then pick one of 3 cards. Press R to reroll (costs gold).', LX, y, '#7bffce');
@@ -4816,8 +4885,8 @@
       ['brute', '#b388ff', 'Golem', 'heavy'],
       ['juggernaut', '#ff5a4a', 'Crusher', 'huge tank'],
       ['elite', '#d5a0ff', 'Elite', 'rich loot'],
-      ['wraith', '#8fd8ff', 'Wraith', '10 min+'],
-      ['reaper', '#ff3a6a', 'Reaper', '15 min+']
+      ['wraith', '#8fd8ff', 'Wraith', '8 min+'],
+      ['reaper', '#ff3a6a', 'Reaper', '13 min+']
     ];
     const ecw = (colW - 10) / 6;
     for (let i = 0; i < en.length; i++) {
@@ -4837,8 +4906,8 @@
     ry += 92;
 
     ry = head('RUN EVENTS', RX, ry, '#ffb347');
-    ry = line('BOSS', 'Every 2 minutes, up to minute 10. The horde does NOT stop when a boss lands — it gets worse. Reward: chest + item + gold.', RX, ry, '#ffb347');
-    ry = line('AFTER MINUTE 10', 'No more bosses. WRAITHS take over instead: massive health, brutal damage, drifting toward you. At minute 15 the REAPER joins them.', RX, ry, '#8fd8ff');
+    ry = line('BOSS', 'Every 2 minutes, up to minute 8. The horde does NOT stop when a boss lands — it gets worse. Reward: chest + item + gold.', RX, ry, '#ffb347');
+    ry = line('AFTER MINUTE 8', 'No more bosses. WRAITHS take over instead: massive health, brutal damage, drifting toward you. At minute 13 the REAPER joins them.', RX, ry, '#8fd8ff');
     ry = line('MERCHANT', 'Appears mid-run. Spend run gold to power up; whatever is left is banked when the run ends. Prices rise as the clock does.', RX, ry, '#ffd700');
     ry = line('MONOLITH', 'Break it for items and gold.', RX, ry, '#c8b89a');
     ry = line('CHALLENGE', 'An altar appears at 1:30, 4:30 and 7:30. Accept and every enemy count doubles \u2014 bosses arrive in PAIRS. Double the risk, double the reward.', RX, ry, '#ff6ad5');
@@ -5146,7 +5215,7 @@
   }
 
   function drawSettings() {
-    const { px, py, pw } = panel('SETTINGS');
+    const { px, py, pw } = panel('SETTINGS', 540);
     // İKİ SÜTUN: sol = ses+görüntü, sağ = ekran+çevrimiçi+veri.
     // Kontroller sağ sütuna taşmasın diye sol sütun genişliği sabitlendi.
     const gx = px + 44, gw = pw - 120, colSplit = px + pw * 0.60;
@@ -5205,8 +5274,12 @@
       ctx.fillStyle = '#7f93b8'; ctx.font = '400 12px system-ui';
       ctx.fillText('Removes your name and scores from the online boards.', rx, ry2); ry2 += 16;
       button(rx, ry2, 250, 34, forgetArm ? 'Are you sure? Click again' : 'Delete online profile', 'forget', null, '#ff8a5a');
-      ry2 += 52;
-    } else ry2 += 12;
+      ry2 += 46;
+    } else ry2 += 6;
+    // Oyunun kendi cevrimici hesap sistemi var: isim, arkadas kodu ve skorlar Steam
+    // DISINDA saklaniyor. Oyuncu neyin saklandigini okuyabilecegi yeri bilmeli.
+    ctx.fillStyle = '#5d6b88'; ctx.font = '400 11px system-ui';
+    ctx.fillText('Privacy policy: ' + PRIVACY_URL, rx, ry2); ry2 += 28;
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Data', rx, ry2); ry2 += 22;
     ctx.fillStyle = '#7f93b8'; ctx.font = '400 12px system-ui';
     ctx.fillText('Gold, records, unlocked characters \u2014 all erased.', rx, ry2); ry2 += 16;
@@ -5275,7 +5348,7 @@
     }
 
     // ── SÜRE: oyunun ASIL skoru. Ekranın üst ORTASINDA duruyor ki gözden kaçmasın.
-    // 10. dakikadan sonra büyür, altın çerçeveye oturur ve nabız atar — "bir dakika daha
+    // 8. dakikadan sonra büyür, altın çerçeveye oturur ve nabız atar — "bir dakika daha
     // dayan" hırsını tetiklemek için (o noktadan sonra tek amaç süreyi uzatmak).
     {
       const late = time >= CONTENT_END;
@@ -5389,9 +5462,10 @@
       // 3+ boss'ta satirlar KISALIR: ad ve bar yan yana, blok ekranin ustunde kalir.
       const cok = bl.length > 2;
       const bw2 = Math.min(cok ? 420 : 560, W - 240), bx2 = (W - bw2) / 2;
-      const rowH = cok ? 24 : 34;
+      const rowH = bossRowH();
+      const ust = bossBarTop();
       for (let i = 0; i < bl.length; i++) {
-        const bb = bl[i], byy = 46 + i * rowH + (cok ? 10 : 12);
+        const bb = bl[i], byy = ust + i * rowH + (cok ? 10 : 12);
         ctx.textAlign = 'center'; ctx.fillStyle = bb.color;
         ctx.font = (cok ? '800 11px ' : '800 15px ') + 'system-ui';
         ctx.fillText(tr(bb.name) + (bl.length > 1 ? '  ' + (i + 1) + '/' + bl.length : ''), W / 2, byy);
@@ -5822,7 +5896,7 @@
         halka: rings.length, nova: novas.length, mermi: bullets.length, dmermi: ebullets.length,
         koz: motes.length, toast: toasts.length, trCache: trCache.size } };
     },
-    peek() { return enemies.map((e, i) => ({ i, type: e.type, hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), mod: e.mod || null, gen: e.gen || 0, boss: !!e.boss })); },
+    peek() { return enemies.map((e, i) => ({ i, type: e.type, hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), mod: e.mod || null, gen: e.gen || 0, boss: !!e.boss, x: Math.round(e.x), y: Math.round(e.y), r: Math.round(e.r), dmg: Math.round(e.dmg || 0) })); },
     // çizim/simülasyon hatası sayacı — sürüm öncesi regresyon testi için
     errors() { return { count: errCount, last: lastErr }; },
     cacheSize() { return trCache.size; },

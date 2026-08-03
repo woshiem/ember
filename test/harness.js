@@ -45,6 +45,13 @@ function makeCanvas() {
   return c;
 }
 const gameCanvas = makeCanvas();
+// Oyunun gercekte kullandigi cizim baglamini sakla: HUD yerlesimi testleri
+// fillText cagrilarini buradan dinliyor (her getContext yeni bir proxy donduruyor).
+let OYUN_CTX = null;
+{
+  const asil = gameCanvas.getContext;
+  gameCanvas.getContext = function () { const x = asil.call(this); if (!OYUN_CTX) OYUN_CTX = x; return x; };
+}
 
 const winListeners = {};
 global.addEventListener = (type, fn) => { (winListeners[type] = winListeners[type] || []).push(fn); };
@@ -1289,4 +1296,86 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
   E.cheat.ui('nav', 'menu');
   global.innerWidth = 1280; global.innerHeight = 720;
   dispatchEvent(new Event('resize')); E.step(2, 1/60);
+}
+
+// 85) HUD CAKISMASI: boss bari SURE gostergesinin altinda kalmali.
+// Olumcul evrede sure centikli bir panoya donusup y=14..88 arasini kapliyor.
+// Boss bari sabit y=46'dan basliyordu; 8. dakikayi gecen boss'larda ad ve can bari
+// tam panonun altina dusup okunmaz oluyordu (1920x1080'de bariz).
+{
+  const yaz = [];
+  const asilFill = OYUN_CTX.fillText;
+  OYUN_CTX.fillText = function (t, x, y) { yaz.push({ t: String(t), x, y }); };
+
+  const olc = (zaman) => {
+    yaz.length = 0;
+    E.start('ember');
+    E.cheat.time(zaman);
+    E.cheat.bossNow();
+    for (let i = 0; i < 400 && E.state().bosses < 1; i++) {
+      E.step(4, 1/60);
+      const st = E.state().state;
+      if (st === 'upgrade' || st === 'levelup') E.choose(0);
+      if (st === 'itemswap') E.cheat.skipSwap();
+    }
+    yaz.length = 0;
+    E.step(1, 1/60);
+    const bossAdi = yaz.find(o => /GREAT EYE|GOLEM|DEVOURER|DRAGON|MAELSTROM/.test(o.t));
+    const sure = yaz.find(o => /^\d+:\d\d$/.test(o.t));
+    const etiket = yaz.find(o => o.t === 'TIME SURVIVED' || o.t === E.tr('TIME SURVIVED'));
+    return { bossAdi, sure, etiket };
+  };
+
+  for (const [ad, zaman] of [['normal evre', 200], ['olumcul evre', 520]]) {
+    const r = olc(zaman);
+    check(ad + ': boss adi ciziliyor', !!r.bossAdi, r.bossAdi);
+    check(ad + ': sure ciziliyor', !!r.sure, r.sure);
+    if (r.bossAdi && r.sure) {
+      check(ad + ': boss adi surenin ALTINDA', r.bossAdi.y > r.sure.y,
+        { bossY: r.bossAdi.y, sureY: r.sure.y });
+    }
+    if (r.bossAdi && r.etiket) {
+      check(ad + ': boss adi TIME SURVIVED ile cakismiyor', r.bossAdi.y > r.etiket.y,
+        { bossY: r.bossAdi.y, etiketY: r.etiket.y });
+    }
+  }
+  OYUN_CTX.fillText = asilFill;
+  E.start('ember');
+}
+
+// 86) OYUNUN ANLATTIGI KURALLAR, OYUNUN KURALLARI OLMALI.
+// Rehber "10. dakikadan sonra hayaletler, 15'te kara hayalet" diyordu; kod 8 ve 13
+// kullaniyordu. Steam magaza sayfasini build ile karsilastiriyor ve oyuncu yanlis
+// bilgiyle oynuyordu. Sabitler degisince bu test patlar.
+{
+  const kaynak = fs.readFileSync(SRC, 'utf8');
+  const sabit = (ad) => {
+    const m = new RegExp('const ' + ad + ' = (\\d+)').exec(kaynak);
+    return m ? Math.round(Number(m[1]) / 60) : null;
+  };
+  const contentEnd = sabit('CONTENT_END'), wraith = sabit('WRAITH_AT'), reaper = sabit('REAPER_AT');
+  check('sabitler okunabildi', contentEnd && wraith && reaper, { contentEnd, wraith, reaper });
+
+  // Rehber ekranindaki TUM metni topla
+  const yaz = [];
+  const asil = OYUN_CTX.fillText;
+  OYUN_CTX.fillText = function (t) { if (typeof t === 'string') yaz.push(t); };
+  for (const dil of ['en', 'tr', 'es', 'de']) {
+    E.lang(dil);
+    E.cheat.ui('nav', 'guide'); E.step(3, 1/60);
+  }
+  E.lang('en'); E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+  OYUN_CTX.fillText = asil;
+
+  const hepsi = yaz.join(' | ');
+  // Metinde gecen "minute N" / "N min+" / "N. dakika" gibi EVRE rakamlari
+  const yanlis = [];
+  const beklenen = new Set([String(contentEnd), String(wraith), String(reaper)]);
+  const desenler = [/minute (\d+)/gi, /(\d+) min\+/gi, /minuto (\d+)/gi, /Minute (\d+)/g, /(\d+)\. dakika/g, /(\d+)\. DAK/g];
+  for (const d of desenler) {
+    let m;
+    while ((m = d.exec(hepsi))) if (!beklenen.has(m[1])) yanlis.push(m[0]);
+  }
+  check('rehberdeki evre dakikalari sabitlerle ayni', yanlis.length === 0,
+    { yanlis: [...new Set(yanlis)].slice(0, 8), beklenen: [...beklenen] });
 }
