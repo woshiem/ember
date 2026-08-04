@@ -793,6 +793,10 @@
       case 'rerollup': return rerollUpgrade();
       case 'banish': return banishChoice(d);
       case 'nav':
+        // Kosudan kalan bildirimleri MENUYE tasima: oyuncu oluyor, menuye donuyor
+        // ve "Item skipped +25 gold" hala ekranin altinda asili duruyordu.
+        // (Bildirimler panelin de ustune ciziliyor, yani cerceveyi de kirletiyordu.)
+        toasts.length = 0;
         state = d; SFX.ui(); resetArm = false; forgetArm = false;
         if (d === 'profile') fetchFriends();
         if (d === 'board' && boardMode === 'global') fetchGlobalBoard();
@@ -3611,16 +3615,88 @@
     ctx.__trWrapped = true;
   })();
 
+  // METIN KAYDIRMA — CJK dahil, BOSLUKLARI KORUYARAK.
+  //
+  // Iki tuzak vardi:
+  //  1) CJK'de kelime arasi bosluk yoktur; sadece ' ' ile bolen bir kaydirici
+  //     Japonca/Cince paragrafi tek parca birakip ekrandan tasiriyordu.
+  //  2) Metni bolup yeniden birlestirmek ORIJINAL BOSLUKLARI bozuyor
+  //     ("WASD move  ·  auto fire" -> "WASD move· auto fire").
+  //
+  // Bu yuzden metin hic degistirilmiyor: sadece KIRILMA NOKTALARI isaretlenip
+  // orijinal alt dizeler oldugu gibi yaziliyor.
+  const CJK = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+  // [{ s: 'alt dize', bosluk: true/false }] — bosluk parcalari satir sonunda atilir.
+  function wrapParcala(t) {
+    const out = [];
+    let i = 0;
+    while (i < t.length) {
+      const ch = t[i];
+      if (ch === ' ') {
+        let j = i; while (j < t.length && t[j] === ' ') j++;
+        out.push({ s: t.slice(i, j), bosluk: true });
+        i = j;
+      } else if (CJK.test(ch)) {
+        out.push({ s: ch, bosluk: false });
+        i++;
+      } else {
+        let j = i; while (j < t.length && t[j] !== ' ' && !CJK.test(t[j])) j++;
+        out.push({ s: t.slice(i, j), bosluk: false });
+        i = j;
+      }
+    }
+    return out;
+  }
+  // Satir sayisini CIZMEDEN hesapla (yerlesim karari icin).
+  function wrapSatir(text, maxW) {
+    const p = wrapParcala(tr(text));
+    let line = '', n = 1;
+    for (const par of p) {
+      const dene = line + par.s;
+      if (line && ctx.measureText(dene).width > maxW) {
+        n++;
+        line = par.bosluk ? '' : par.s;
+      } else line = dene;
+      while (ctx.measureText(line).width > maxW && line.length > 1) {
+        let kes = line.length - 1;
+        while (kes > 1 && ctx.measureText(line.slice(0, kes)).width > maxW) kes--;
+        line = line.slice(kes); n++;
+      }
+    }
+    return n;
+  }
   function wrapText(text, x, y, maxW, lh) {
-    const words = tr(text).split(' ');
+    const p = wrapParcala(tr(text));
     let line = '', yy = y;
-    for (const w of words) {
-      const t2 = line ? line + ' ' + w : w;
-      if (ctx.measureText(t2).width > maxW && line) { ctx.fillText(line, x, yy); line = w; yy += lh; }
-      else line = t2;
+    for (const par of p) {
+      const dene = line + par.s;
+      if (line && ctx.measureText(dene).width > maxW) {
+        ctx.fillText(line, x, yy); yy += lh;
+        line = par.bosluk ? '' : par.s;      // satir basindaki bosluk atilir
+      } else line = dene;
+      // Tek bir parca bile sigmiyorsa (uzun URL, bilesik kelime) zorla kir.
+      while (ctx.measureText(line).width > maxW && line.length > 1) {
+        let kes = line.length - 1;
+        while (kes > 1 && ctx.measureText(line.slice(0, kes)).width > maxW) kes--;
+        ctx.fillText(line.slice(0, kes), x, yy); yy += lh;
+        line = line.slice(kes);
+      }
     }
     if (line) ctx.fillText(line, x, yy);
     return yy;
+  }
+  // Blogu VERILEN YUKSEKLIGE sigdir: gerekirse puntoyu kademeli kucult.
+  // Ceviriler Ingilizce'den %30-50 uzun olabiliyor (RU/FR/DE).
+  function wrapFit(text, x, y, maxW, maxH, punto, lhOran) {
+    const oran = lhOran || 1.42;
+    const aile = (String(ctx.font).match(/\d+px (.+)$/) || [null, 'system-ui'])[1];
+    const agirlik = (String(ctx.font).match(/^(\d00)\s/) || [null, '500'])[1];
+    let p = punto;
+    while (p > 8 && wrapSatir(text, maxW) * (p * oran) > maxH) {
+      p -= 1;
+      ctx.font = agirlik + ' ' + p + 'px ' + aile;
+    }
+    return wrapText(text, x, y, maxW, Math.round(p * oran));
   }
 
   // ---- yetenek ikonları (çizgi glifler)
@@ -4227,7 +4303,17 @@
     }
     ctx.fillStyle = hover ? '#fff6e6' : '#dfe4ea';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = (h >= 44 ? '17px ' : '13px ') + HF;
+    // ETIKET TUSA SIGMALI. 10 dilde ayni tus icin metin uzunlugu cok degisiyor
+    // ('Play' / 'Português (BR)' / 'Изменить адрес сервера'); sabit punto ile
+    // yazi tusun disina tasiyordu. Sigmiyorsa punto kademeli kuculuyor.
+    const tabanPunto = h >= 44 ? 17 : 13;
+    const enFazla = w - 16;
+    let punto = tabanPunto;
+    ctx.font = punto + 'px ' + HF;
+    while (punto > 8 && ctx.measureText(label).width > enFazla) {
+      punto -= 1;
+      ctx.font = punto + 'px ' + HF;
+    }
     ctx.fillText(label, cx + 2, cy + 1);
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
     ctx.restore();
@@ -4784,13 +4870,17 @@
     ctx.fillStyle = '#7f93b8'; ctx.font = '400 13px system-ui';
     ctx.fillText('You can change this any time in Settings.', W / 2, cy - 4);
     ctx.textAlign = 'left';
-    const bw4 = 220, bh4 = 54, gap4 = 16;
-    const cols = Math.min(LANGS.length, 2);
+    // Izgara dil SAYISINA gore: 4 dilde 2 sutun guzel duruyordu, 10 dilde 5 satir
+    // olup panelin disina tasiyordu. Sutun sayisi ve tus boyu birlikte ayarlaniyor.
+    const cols = LANGS.length > 6 ? 3 : 2;
+    const bw4 = cols === 3 ? 180 : 220, bh4 = LANGS.length > 6 ? 44 : 54, gap4 = 14;
     const totalW = cols * bw4 + (cols - 1) * gap4;
+    const satir = Math.ceil(LANGS.length / cols);
+    const basY = cy + 28 - (satir > 3 ? (satir - 3) * (bh4 + gap4) / 2 : 0);
     for (let i = 0; i < LANGS.length; i++) {
       const lg = LANGS[i];
       const bx4 = W / 2 - totalW / 2 + (i % cols) * (bw4 + gap4);
-      const by4 = cy + 28 + Math.floor(i / cols) * (bh4 + gap4);
+      const by4 = basY + Math.floor(i / cols) * (bh4 + gap4);
       button(bx4, by4, bw4, bh4, lg.name, 'langpick', lg.id, lg.id === 'en' ? '#ffb347' : '#9fb2d6');
     }
   }
@@ -4853,38 +4943,72 @@
     const LX = px + 40, RX = px + 60 + colW;
 
     // ── başlık yardımcı
-    const head = (txt, x, y, col) => {
-      ctx.globalCompositeOperation = 'lighter'; glow(x + 5, y - 5, 4, col, 0.9); ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = col; ctx.font = '15px ' + HF; ctx.fillText(txt, x + 18, y);
-      ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x + 18, y + 7); ctx.lineTo(x + colW, y + 7); ctx.stroke(); ctx.globalAlpha = 1;
-      return y + 26;
+    // OLCEK: rehber en yogun ekran; ceviriler Ingilizce'den %30-50 uzun olabiliyor
+    // (RU/FR/DE) ve CJK'de satira daha az karakter siginiyor. Once KURU bir gecisle
+    // sutun yuksekligi olculuyor, sigmiyorsa punto ve satir araligi birlikte kuculuyor
+    // — boylece hicbir dilde metin panelin disina tasmiyor.
+    let gS = 1;
+    const gPunto = () => Math.max(9, Math.round(12 * gS));
+    const gSatir = () => Math.max(12, Math.round(16 * gS));
+    const gBaslik = () => Math.max(11, Math.round(15 * gS));
+    const gBosluk = () => Math.max(13, Math.round(20 * gS));
+
+    const head = (txt, x, y, col, kuru) => {
+      if (!kuru) {
+        ctx.globalCompositeOperation = 'lighter'; glow(x + 5, y - 5, 4, col, 0.9); ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = col; ctx.font = gBaslik() + 'px ' + HF; ctx.fillText(txt, x + 18, y);
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x + 18, y + 7); ctx.lineTo(x + colW, y + 7); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      return y + Math.round(26 * gS);
     };
-    // Etiket ÜSTTE, açıklama ALTINDA — tek satıra sığdırmaya çalışınca sarkan satırlar
-    // bir sonraki maddenin üstüne biniyordu. wrapText son satırın y'sini döner.
-    const line = (label, txt, x, y, col) => {
-      ctx.fillStyle = col; ctx.font = '700 12px system-ui';
+    // Etiket USTTE, aciklama ALTINDA. kuru=true iken hicbir sey cizilmez, sadece
+    // biten y degeri doner (yerlesim olcumu icin).
+    const line = (label, txt, x, y, col, kuru) => {
+      ctx.font = '500 ' + gPunto() + 'px system-ui';
+      if (kuru) return y + 16 + wrapSatir(txt, colW - 26) * gSatir() + gBosluk();
+      ctx.fillStyle = col; ctx.font = '700 ' + gPunto() + 'px system-ui';
       ctx.fillText(label, x + 18, y);
-      ctx.fillStyle = '#b9b2a8'; ctx.font = '500 12px system-ui';
-      const end = wrapText(txt, x + 18, y + 16, colW - 26, 16);
-      return end + 20;
+      ctx.fillStyle = '#b9b2a8'; ctx.font = '500 ' + gPunto() + 'px system-ui';
+      const end = wrapText(txt, x + 18, y + 16, colW - 26, gSatir());
+      return end + gBosluk();
     };
 
-    // ═══ SOL SÜTUN
+    // ── SOL SÜTUN: once KURU olc, panele sigmiyorsa olcegi kucult.
+    const GOAL_TXT = 'There is no victory \u2014 the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 8 it steps up every single minute. Death is inevitable \u2014 the question is how long you delay it.';
+    const SOL = [
+      ['XP', 'Enemies drop green embers. Collect them, level up, then pick one of 3 cards. Press R to reroll (costs gold).', '#7bffce'],
+      ['MAGNET', 'EVERYTHING on the ground (XP, gold, hearts, chests, items, power-ups) flows to you automatically. You never have to walk over it.', '#7bffce'],
+      ['COMBO', 'Back-to-back kills multiply your score. The longer you avoid damage, the more damage you deal.', '#7bffce'],
+      ['ITEMS', '3 slots, each upgrades to Lv5. Items are run-only. When your slots are full a new item asks you to drop one \u2014 but you only get 3 SKIPS, after which your loadout locks and no new items drop.', '#bfe4ff'],
+      ['ABILITIES', 'Q and E. Unlock them with gold in the Abilities menu, then bind them.', '#bfe4ff'],
+      ['POWER-UPS', 'Instant pickups: magnet, gold rain, rage, haste, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.', '#bfe4ff']
+    ];
+    const solYukseklik = () => {
+      ctx.font = '500 ' + gPunto() + 'px system-ui';
+      let yy = py + 84;
+      yy = head(null, LX, yy, null, true);
+      yy += wrapSatir(GOAL_TXT, colW - 20) * (gSatir() + 1) + Math.round(30 * gS);
+      yy = head(null, LX, yy, null, true);
+      for (let k = 0; k < 3; k++) yy = line(null, SOL[k][1], LX, yy, null, true);
+      yy = head(null, LX, yy, null, true);
+      for (let k = 3; k < 6; k++) yy = line(null, SOL[k][1], LX, yy, null, true);
+      return yy;
+    };
+    const solSinir = py + ph - 14;
+    gS = 1;
+    while (gS > 0.72 && solYukseklik() > solSinir) gS -= 0.04;
+
     let y = py + 84;
     y = head('GOAL', LX, y, '#ffd700');
-    ctx.fillStyle = '#b9b2a8'; ctx.font = '500 12px system-ui';
-    y = wrapText('There is no victory \u2014 the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 8 it steps up every single minute. Death is inevitable \u2014 the question is how long you delay it.', LX + 18, y, colW - 20, 17) + 30;
+    ctx.fillStyle = '#b9b2a8'; ctx.font = '500 ' + gPunto() + 'px system-ui';
+    y = wrapText(GOAL_TXT, LX + 18, y, colW - 20, gSatir() + 1) + Math.round(30 * gS);
 
     y = head('CORE LOOP', LX, y, '#7bffce');
-    y = line('XP', 'Enemies drop green embers. Collect them, level up, then pick one of 3 cards. Press R to reroll (costs gold).', LX, y, '#7bffce');
-    y = line('MAGNET', 'EVERYTHING on the ground (XP, gold, hearts, chests, items, power-ups) flows to you automatically. You never have to walk over it.', LX, y, '#7bffce');
-    y = line('COMBO', 'Back-to-back kills multiply your score. The longer you avoid damage, the more damage you deal.', LX, y, '#7bffce');
+    for (let k = 0; k < 3; k++) y = line(SOL[k][0], SOL[k][1], LX, y, SOL[k][2]);
 
     y = head('GEAR', LX, y, '#bfe4ff');
-    y = line('ITEMS', '3 slots, each upgrades to Lv5. Items are run-only. When your slots are full a new item asks you to drop one \u2014 but you only get 3 SKIPS, after which your loadout locks and no new items drop.', LX, y, '#bfe4ff');
-    y = line('ABILITIES', 'Q and E. Unlock them with gold in the Abilities menu, then bind them.', LX, y, '#bfe4ff');
-    y = line('POWER-UPS', 'Instant pickups: magnet, gold rain, rage, haste, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.', LX, y, '#bfe4ff');
+    for (let k = 3; k < 6; k++) y = line(SOL[k][0], SOL[k][1], LX, y, SOL[k][2]);
 
     // ═══ SAĞ SÜTUN
     let ry = py + 84;
@@ -4924,7 +5048,8 @@
 
     ry = head('CONTROLS', RX, ry, '#9fb2d6');
     ctx.fillStyle = '#b9b2a8'; ctx.font = '500 12px system-ui';
-    wrapText('WASD move  \u00B7  auto fire  \u00B7  Q/E abilities  \u00B7  R reroll cards  \u00B7  M mute  \u00B7  hold L to abandon the run. The game NEVER pauses.', RX + 18, ry, colW - 20, 17);
+    // Panelin ALT SINIRINA kadar olan bosluga sigdir (uzun dillerde punto kuculur).
+    wrapFit('WASD move  \u00B7  auto fire  \u00B7  Q/E abilities  \u00B7  R reroll cards  \u00B7  M mute  \u00B7  hold L to abandon the run. The game NEVER pauses.', RX + 18, ry, colW - 20, (py + ph - 16) - ry, 12);
   }
 
   // İTEM DEĞİŞİMİ — baştan tasarlandı: ne olduğu, ne kazanıp ne kaybedeceğin açıkça yazar.
@@ -5224,7 +5349,10 @@
   }
 
   function drawSettings() {
-    const { px, py, pw } = panel('SETTINGS', 540);
+    // Panel yuksekligi DIL SAYISINA gore: izgara 2 satirdan 4 satira cikinca
+    // 'Reset all data' tusu cercevenin disinda kaliyordu.
+    const dilSatir = Math.ceil(LANGS.length / (LANGS.length > 6 ? 3 : 2));
+    const { px, py, pw } = panel('SETTINGS', 470 + dilSatir * 38);
     // İKİ SÜTUN: sol = ses+görüntü, sağ = ekran+çevrimiçi+veri.
     // Kontroller sağ sütuna taşmasın diye sol sütun genişliği sabitlendi.
     const gx = px + 44, gw = pw - 120, colSplit = px + pw * 0.60;
@@ -5266,12 +5394,14 @@
     const rx = colSplit;
     let ry2 = py + 96;
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Language', rx, ry2); ry2 += 26;
+    const lcols = LANGS.length > 6 ? 3 : 2;
+    const lbw = lcols === 3 ? 108 : 140, lstep = lbw + 10;
     for (let i = 0; i < LANGS.length; i++) {
       const lg = LANGS[i], on = (meta.lang || 'en') === lg.id;
-      const bx4 = rx + (i % 2) * 150, by4 = ry2 + Math.floor(i / 2) * 40;
-      button(bx4, by4, 140, 32, lg.name, 'setlang', lg.id, on ? '#7bffce' : '#9fb2d6');
+      const bx4 = rx + (i % lcols) * lstep, by4 = ry2 + Math.floor(i / lcols) * 38;
+      button(bx4, by4, lbw, 30, lg.name, 'setlang', lg.id, on ? '#7bffce' : '#9fb2d6');
     }
-    ry2 += Math.ceil(LANGS.length / 2) * 40 + 14;
+    ry2 += Math.ceil(LANGS.length / lcols) * 38 + 14;
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Display', rx, ry2); ry2 += 26;
     button(rx, ry2, 200, 36, '\u26F6  Fullscreen', 'fs', null, '#7bd8ff'); ry2 += 58;
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Online', rx, ry2); ry2 += 22;
@@ -5287,8 +5417,11 @@
     } else ry2 += 6;
     // Oyunun kendi cevrimici hesap sistemi var: isim, arkadas kodu ve skorlar Steam
     // DISINDA saklaniyor. Oyuncu neyin saklandigini okuyabilecegi yeri bilmeli.
+    // Etiket ve adres AYRI satirda: birlesikken uzun dillerde (RU/PT) panelin
+    // sag kenarindan tasiyordu.
     ctx.fillStyle = '#5d6b88'; ctx.font = '400 11px system-ui';
-    ctx.fillText('Privacy policy: ' + PRIVACY_URL, rx, ry2); ry2 += 28;
+    ctx.fillText('Privacy policy: ', rx, ry2); ry2 += 14;
+    ctx.fillText(PRIVACY_URL, rx, ry2); ry2 += 22;
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Data', rx, ry2); ry2 += 22;
     ctx.fillStyle = '#7f93b8'; ctx.font = '400 12px system-ui';
     ctx.fillText('Gold, records, unlocked characters \u2014 all erased.', rx, ry2); ry2 += 16;

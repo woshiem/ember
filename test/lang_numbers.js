@@ -17,27 +17,30 @@ const window = {};
 eval(kod);
 const L = window.EMBER_L;
 
-// Doğal dil farkı olan, bilerek kabul edilen durumlar.
-// ("one of 3 cards" → "1 de 3 cartas": İspanyolca/Almanca sayıyla yazıyor.)
-const IZINLI = [
-  'Enemies drop green embers. Collect them, level up, then pick one of 3 cards. Press R to reroll (costs gold).'
-];
-
-const sayilar = (s) => (String(s).match(/\d+(?:[.,]\d+)?/g) || [])
-  .map(x => x.replace(',', '.')).sort().join(' ');
+// KURAL: İngilizce kaynaktaki her sayı çeviride de BULUNMALI.
+// Fazladan sayı serbest — birçok dil "one run"u sayıyla yazıyor ("1回のプレイ",
+// "1 de 3 cartas", "2倍"). Bu doğal ve doğru; kilitlenmesi gereken şey İngilizce'de
+// GEÇEN bir değerin kaybolması ya da değişmesi ("+28%" → "+82%").
+const sayilar = (s) => (String(s).match(/\d+(?:[.,]\d+)?/g) || []).map(x => x.replace(',', '.'));
 
 let toplam = 0, sorun = 0;
 for (const dil of Object.keys(L)) {
   for (const [en, cev] of Object.entries(L[dil])) {
     toplam++;
-    if (IZINLI.includes(en)) continue;
-    const a = sayilar(en), b = sayilar(cev);
-    if (a !== b) {
+    const bekle = sayilar(en);
+    if (!bekle.length) continue;
+    const var_ = sayilar(cev);
+    const kayip = [];
+    const kalan = var_.slice();
+    for (const n of bekle) {
+      const i = kalan.indexOf(n);
+      if (i < 0) kayip.push(n); else kalan.splice(i, 1);
+    }
+    if (kayip.length) {
       sorun++;
-      console.log('FAIL  [' + dil + '] sayılar tutmuyor');
+      console.log('FAIL  [' + dil + '] çeviride kayıp/değişmiş sayı: ' + kayip.join(', '));
       console.log('        EN: ' + en);
       console.log('        ' + dil.toUpperCase() + ': ' + cev);
-      console.log('        (' + (a || '-') + ')  vs  (' + (b || '-') + ')');
     }
   }
 }

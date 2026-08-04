@@ -20,7 +20,22 @@ function makeCtx(canvas) {
   const t = {};
   return new Proxy(t, {
     get(tg, p) {
-      if (p === 'measureText') return () => ({ width: 10 });
+      if (p === 'measureText') return (t) => {
+        // Gercekci genislik tahmini. Sabit 10 donen stub yuzunden metin tasma
+        // testleri anlamsizdi ve CJK (karakter basina ~1em) hic hesaba katilmiyordu.
+        const punto = (/(\d+(?:\.\d+)?)px/.exec(String(tg.font || '13px')) || [0, 13])[1];
+        let w = 0;
+        for (const ch of String(t)) {
+          const c = ch.codePointAt(0);
+          if (ch === ' ') w += 0.28;
+          else if ((c >= 0x1100 && c <= 0x11ff) || (c >= 0x2e80 && c <= 0xa4cf) ||
+                   (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) ||
+                   (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60)) w += 1.0;
+          else if (c > 0x2000 && c < 0x2c00) w += 0.62;
+          else w += 0.52;
+        }
+        return { width: w * Number(punto) };
+      };
       if (p === 'createRadialGradient' || p === 'createLinearGradient') return () => ({ addColorStop() {} });
       if (p === 'canvas') return canvas;
       if (p in tg) return tg[p];
@@ -1415,7 +1430,7 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
 // onu hic gormuyor, dil ne secilirse secilsin INGILIZCE kaliyor ve dil denetimi
 // de fark etmiyordu. (Alex'in "sol alttaki bilgi menusu ingilizce" sikayeti buydu.)
 {
-  const html = fs.readFileSync(SRC.replace(/main\.js$/, 'index.html'), 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   // <script>, <style> ve <!-- --> disindaki govde metni
   const govde = html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -1427,4 +1442,198 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
     .replace(/\s+/g, ' ')
     .trim();
   check('index.html govdesinde cevrilemez metin yok', govde === '', { govde: govde.slice(0, 120) });
+}
+
+// 89) DIL TABLOLARI YAPISAL OLARAK EKSIKSIZ MI?
+// 10 dil var; biri yeni bir anahtari veya kelime parcasini kacirirsa oyuncu o
+// satiri Ingilizce goruyor. Dil denetimi (lang_audit) her dili AYRI kosuyor;
+// bu test yapinin kendisini kilitliyor.
+{
+  const diller = window.EMBER_LANGS.map(l => l.id).filter(id => id !== 'en');
+  const L = window.EMBER_L, WORDS = window.EMBER_WORDS;
+  check('en disindaki her dilin tablosu var', diller.every(d => L[d]), diller.filter(d => !L[d]));
+
+  const ref = Object.keys(L[diller[0]]);
+  for (const d of diller) {
+    const k = Object.keys(L[d] || {});
+    const eksik = ref.filter(x => !(x in (L[d] || {})));
+    const fazla = k.filter(x => !ref.includes(x));
+    check(d + ': anahtar sayisi ayni (' + ref.length + ')', k.length === ref.length, { var: k.length });
+    check(d + ': eksik anahtar yok', eksik.length === 0, eksik.slice(0, 4));
+    check(d + ': fazla anahtar yok', fazla.length === 0, fazla.slice(0, 4));
+    check(d + ': bos ceviri yok', Object.values(L[d] || {}).every(v => String(v).trim()), 'bos deger var');
+  }
+
+  // Kelime parcalari: her dil AYNI ingilizce parcalari kapsamali
+  const wref = (WORDS[diller[0]] || []).map(x => x[0]);
+  for (const d of diller) {
+    const mine = (WORDS[d] || []).map(x => x[0]);
+    const eksik = wref.filter(x => !mine.includes(x));
+    check(d + ': kelime parcalari eksiksiz', eksik.length === 0, eksik.slice(0, 4));
+  }
+
+  // Dil adlari KENDI dillerinde olmali ve benzersiz
+  const adlar = window.EMBER_LANGS.map(l => l.name);
+  check('dil adlari benzersiz', new Set(adlar).size === adlar.length, adlar);
+  check('her dilin id ve adi dolu', window.EMBER_LANGS.every(l => l.id && l.name), window.EMBER_LANGS);
+}
+
+// 90) METIN TASMASI — 10 DILDE, HER EKRANDA.
+// Ceviriler farkli uzunlukta: Almanca ve Rusca Ingilizce'den ~%30 uzun, Fransizca
+// daha da uzun. Sabit genislikli bir panelde bu, yazinin cerceve disina tasmasi
+// demek. Bu test her dilde her ekrani cizip cizilen metinlerin GORUNTU ALANINI
+// asmadigini dogruluyor.
+{
+  const ekranlar = ['menu', 'charsel', 'guide', 'ach', 'profile', 'skills', 'skins',
+    'board', 'settings', 'perks', 'lang'];
+  const diller = window.EMBER_LANGS.map(l => l.id);
+
+  const asilFill = OYUN_CTX.fillText;
+  const asilOlc = OYUN_CTX.measureText;
+  let hiza = 'left', punto = 13;
+  Object.defineProperty(OYUN_CTX, 'textAlign', {
+    configurable: true, set(v) { hiza = v; }, get() { return hiza; }
+  });
+  Object.defineProperty(OYUN_CTX, 'font', {
+    configurable: true,
+    set(v) { const m = /(\d+(?:\.\d+)?)px/.exec(String(v)); punto = m ? Number(m[1]) : 13; this._f = v; },
+    get() { return this._f; }
+  });
+
+  const tasan = [];
+  OYUN_CTX.fillText = function (t, x, y) {
+    if (typeof t !== 'string' || !t.trim()) return;
+    const tt = E.tr(t);
+    const gen = OYUN_CTX.measureText(tt).width;
+    const sol = hiza === 'center' ? x - gen / 2 : hiza === 'right' ? x - gen : x;
+    const sag = sol + gen;
+    const ui = E.peekUi();
+    if (sol < -2 || sag > ui.W + 2 || y < -2 || y > ui.H + 8) tasan.push({ t: tt.slice(0, 42), sol: Math.round(sol), sag: Math.round(sag), y: Math.round(y), W: ui.W, H: ui.H });
+  };
+
+  for (const d of diller) {
+    E.lang(d);
+    tasan.length = 0;
+    for (const ek2 of ekranlar) { E.cheat.ui('nav', ek2); E.step(3, 1/60); }
+    E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+    check(d + ': hicbir menu metni ekrandan tasmiyor', tasan.length === 0, tasan.slice(0, 3));
+  }
+
+  delete OYUN_CTX.textAlign; delete OYUN_CTX.font;
+  OYUN_CTX.fillText = asilFill; OYUN_CTX.measureText = asilOlc;
+  E.lang('en'); E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+}
+
+// 91) OYUN ICI EKRANLARDA DA TASMA OLMASIN — 10 dil, kucuk pencere dahil.
+// Test 90 menuleri tariyor; kart secimi, magaza, meydan okuma, item degistirme
+// ve olum ekrani modal ve dar, ceviriler uzayinca ilk oralar tasar.
+{
+  const asilFill = OYUN_CTX.fillText;
+  let hiza = 'left';
+  Object.defineProperty(OYUN_CTX, 'textAlign', {
+    configurable: true, set(v) { hiza = v; }, get() { return hiza; }
+  });
+
+  const tasan = [];
+  let etiket = '?';
+  const kanca = function (t, x, y) {
+    if (typeof t !== 'string' || !t.trim()) return;
+    const tt = E.tr(t);
+    const gen = OYUN_CTX.measureText(tt).width;
+    const sol = hiza === 'center' ? x - gen / 2 : hiza === 'right' ? x - gen : x;
+    const ui = E.peekUi();
+    if (sol < -2 || sol + gen > ui.W + 2 || y < -2 || y > ui.H + 8)
+      tasan.push({ etiket, t: tt.slice(0, 34), sol: Math.round(sol), sag: Math.round(sol + gen), y: Math.round(y) });
+  };
+  const cek = (et) => { etiket = et; OYUN_CTX.fillText = kanca; E.step(1, 1/60); OYUN_CTX.fillText = asilFill; };
+
+  for (const [w, h] of [[1280, 720], [1024, 600], [640, 480]]) {
+    global.innerWidth = w; global.innerHeight = h;
+    dispatchEvent(new Event('resize')); E.step(2, 1/60);
+    for (const d of window.EMBER_LANGS.map(l => l.id)) {
+      E.lang(d);
+      tasan.length = 0;
+      E.start('ember'); E.cheat.godhp(); E.step(20, 1/60);
+      cek(d + '/kosu');
+      E.cheat.xp(999); E.step(6, 1/60);
+      if (E.state().state === 'upgrade' || E.state().state === 'levelup') { cek(d + '/kart'); E.choose(0); E.step(4, 1/60); }
+      E.cheat.gold(9999); E.cheat.merchant(); E.step(12, 1/60);
+      E.cheat.shop(); E.step(6, 1/60);
+      if (E.state().state === 'shop') { cek(d + '/magaza'); E.cheat.ui('shopclose'); E.step(3, 1/60); }
+      E.cheat.statue();
+      for (let i = 0; i < 250 && E.state().state !== 'challenge'; i++) {
+        E.step(2, 1/60);
+        const c = E.peekChallenges()[0]; if (c) E.cheat.tp(c.x, c.y);
+      }
+      if (E.state().state === 'challenge') { cek(d + '/meydan okuma'); E.cheat.challengeAccept(); E.step(3, 1/60); }
+      for (const it of ['fheart', 'frost', 'blood', 'wind']) { E.cheat.item(it); E.step(4, 1/60); if (E.state().state === 'itemswap') break; }
+      if (E.state().state === 'itemswap') { cek(d + '/item degistirme'); E.cheat.skipSwap(); E.step(3, 1/60); }
+      E.cheat.die(); E.step(24, 1/60);
+      cek(d + '/olum');
+      check(w + 'x' + h + ' ' + d + ': oyun ici ekranlar tasmiyor', tasan.length === 0, tasan.slice(0, 3));
+      E.cheat.ui('nav', 'menu'); E.step(3, 1/60);
+    }
+  }
+
+  delete OYUN_CTX.textAlign;
+  OYUN_CTX.fillText = asilFill;
+  E.lang('en');
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+  E.cheat.ui('nav', 'menu');
+}
+
+// 92) PANEL SINIRI — ekran sinirindan FARKLI.
+// Rehber metni ekranin icinde ama PANEL CERCEVESININ disinda kalabiliyordu
+// (Japonca'da tam boyle oldu). Test 90/91 ekrani olcuyor; bu test cerceveyi.
+{
+  const asilFill = OYUN_CTX.fillText;
+  let hiza = 'left';
+  Object.defineProperty(OYUN_CTX, 'textAlign', { configurable: true, set(v) { hiza = v; }, get() { return hiza; } });
+
+  for (const [w, h] of [[1280, 720], [1024, 600]]) {
+    global.innerWidth = w; global.innerHeight = h;
+    dispatchEvent(new Event('resize')); E.step(2, 1/60);
+    for (const d of window.EMBER_LANGS.map(l => l.id)) {
+      E.lang(d);
+      // Onceki test olum ekraninda birakmis olabilir; once MENUYE don, sonra rehberi ac.
+      // (Aksi halde bu test rehber yerine olum ekranini olcuyor ve yanlis yerden patliyor.)
+      E.cheat.ui('nav', 'menu');
+      // Toast bildirimleri ekranin ALTINDA ve panelin USTUNDE cizilir (tasarim boyle).
+      // Onceki testlerden kalanlar olcume karisiyordu; sonmelerini bekle.
+      E.step(200, 1/60);
+      E.cheat.ui('nav', 'guide'); E.step(4, 1/60);
+      check(w + 'x' + h + ' ' + d + ': rehber ekrani acildi', E.state().state === 'guide', E.state().state);
+      let altY = -1e9, sagX = -1e9, solX = 1e9, basladi = false, enAlttaki = '';
+      const baslik = E.tr('GUIDE');
+      // Panel bir KAPLAMA: arkasinda kosu HUD'i cizilmeye devam ediyor ve onun
+      // alt satirlari (XP bari, ipucu) panelin disinda — dogal olarak. Bu yuzden
+      // olcume PANEL BASLIGINDAN sonra baslanir; oncesi arka plandir.
+      OYUN_CTX.fillText = function (t, x, y) {
+        if (typeof t !== 'string' || !t.trim()) return;
+        if (!basladi) { if (E.tr(t) === baslik) basladi = true; return; }
+        const tt = E.tr(t);
+    const gen = OYUN_CTX.measureText(tt).width;
+        const sol = hiza === 'center' ? x - gen / 2 : hiza === 'right' ? x - gen : x;
+        if (y > altY) { altY = y; enAlttaki = tt.slice(0, 40); }
+        solX = Math.min(solX, sol); sagX = Math.max(sagX, sol + gen);
+      };
+      E.step(1, 1/60);
+      OYUN_CTX.fillText = asilFill;
+      // panel: py = 84, ph = min(H-150, maxH) -> rehber maxH vermiyor, yani H-150
+      const ui = E.peekUi();
+      const panelAlt = 84 + (ui.H - 150);
+      const pw = Math.min(880, ui.W - 60), pxSol = (ui.W - pw) / 2;
+      check(w + 'x' + h + ' ' + d + ': rehber metni panel icinde',
+        basladi && altY <= panelAlt - 4 && solX >= pxSol - 2 && sagX <= pxSol + pw + 2,
+        { altY: Math.round(altY), panelAlt: Math.round(panelAlt), metin: enAlttaki, sol: Math.round(solX), sag: Math.round(sagX) });
+    }
+  }
+
+  delete OYUN_CTX.textAlign;
+  OYUN_CTX.fillText = asilFill;
+  E.lang('en');
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+  E.cheat.ui('nav', 'menu');
 }
