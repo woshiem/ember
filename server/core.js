@@ -186,9 +186,11 @@ function createCore(store) {
     async 'GET /friends'(body, q) {
       const p = await store.getById(q.get('id'));
       if (!p) return [404, { error: 'profile' }];
+      // Arkadaslar PARALEL cekiliyor. Sirali dongude 100 arkadas 100 ardisik
+      // Redis gidis-donusu demekti; oyuncu Profil ekranini acar acmaz bekliyordu.
+      const kayitlar = await Promise.all((p.friends || []).map(fid => store.getById(fid)));
       const list = [];
-      for (const fid of (p.friends || [])) {
-        const f = await store.getById(fid);
+      for (const f of kayitlar) {
         if (f) list.push({ name: f.name, best: f.best || 0, time: f.bestTime || 0, code: f.code, seen: f.seen });
       }
       list.sort((a, b) => b.best - a.best);

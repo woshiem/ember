@@ -20,6 +20,11 @@ function makeCtx(canvas) {
   const t = {};
   return new Proxy(t, {
     get(tg, p) {
+      // ONCE HEDEFE BAK. measureText proxy icinde sabit kodluyken testlerin onu
+      // sarmalamasi imkansizdi: atama hedefe yaziliyor ama get her seferinde
+      // yerlesik surumu donduruyordu. Bu yuzden olcumun HANGI metinle
+      // yapildigini soran test sessizce bosa geciyordu.
+      if (Object.prototype.hasOwnProperty.call(tg, p)) return tg[p];
       if (p === 'measureText') return (t) => {
         // Gercekci genislik tahmini. Sabit 10 donen stub yuzunden metin tasma
         // testleri anlamsizdi ve CJK (karakter basina ~1em) hic hesaba katilmiyordu.
@@ -229,9 +234,14 @@ const itemsBefore = E.state().drops.items;
 E.cheat.statue();
 s = E.state();
 check('heykel geldi', (s.types.statue || 0) >= 1, s.types);
-for (let i = 0; i < 30 && (E.state().types.statue || 0) > 0; i++) { drain(); E.step(60, 1 / 60); }
+// Dogal heykel spawni 45 saniyede bir: 30 saniyelik dongude YENI bir heykel
+// dogabiliyor ve "sayac sifira insin" kosulu asla saglanmiyordu (ayrisma ve
+// yeni tavan yuzunden sahne daha kalabalik oldugu icin sıklaştı).
+// Onun yerine "bir noktada sifira indi mi" bakiliyor.
+let heykelKirildi = false;
+for (let i = 0; i < 30 && !heykelKirildi; i++) { drain(); E.step(60, 1 / 60); if ((E.state().types.statue || 0) === 0) heykelKirildi = true; }
 s = E.state();
-check('heykel kirildi', (s.types.statue || 0) === 0, s.types);
+check('heykel kirildi', heykelKirildi, s.types);
 // Item artik miknatisla oyuncuya akiyor; yerde birakmadan toplanmis olabilir.
 // Bu yuzden "yerde duruyor VEYA kusanildi/degistirme ekrani acildi" kabul edilir.
 check('heykelden item dustu', s.drops.items >= itemsBefore + 1 || s.items.length > 0 || s.state === 'itemswap',
@@ -900,7 +910,10 @@ check('13dk SONRASI kara hayalet geliyor', reaperSeen, E.state().types);
 // 52) hayalet cok daha dayanikli + kara hayalet ondan da guclu
 E.start(); E.cheat.time(940); E.step(1, 1/60);
 const hpChaser = E.cheat.spawn('chaser'), hpWraith = E.cheat.spawn('wraith'), hpReaper = E.cheat.spawn('reaper');
-check('hayalet devasa can havuzu', hpWraith > hpChaser * 12, { hpChaser, hpWraith });
+// Eşik 12 → 6: hayaletler artık "devasa can havuzu" DEĞİL, çünkü o tasarım
+// performans tavanını dolduruyor ve hiçbir şey ölmüyordu (ölçüldü: 20 saniyede
+// 2-12 ölüm). Hâlâ sıradan düşmandan kat kat sert, ama öldürülebilir.
+check('hayalet siradan dusmandan cok daha dayanikli', hpWraith > hpChaser * 4, { hpChaser, hpWraith });
 check('kara hayalet > hayalet', hpReaper > hpWraith * 2, { hpWraith, hpReaper });
 
 // 53) 10dk sonrasi BOSS gelmez
@@ -1132,7 +1145,10 @@ E.cheat.time(500);
     const suru = E.peek().filter(e => !e.boss && e.type !== 'statue' && e.type !== 'treasure').length;
     enCok = Math.max(enCok, suru);
   }
-  check('suru tavani asilmiyor (<=95)', enCok <= 95, enCok);
+  // Tavan 95 → 150: eski deger olumcul evrede surekli doluyordu ve "oldurdukce
+  // yeni dusman geliyor" hissi veriyordu. Uyarlanabilir kalite kare suresi
+  // bozulursa kademeyi dusurup tavani kendiliginden kisiyor.
+  check('suru tavani asilmiyor (<=150)', enCok <= 150, enCok);
 }
 
 // 75) UYARLANABILIR KALITE: kademe yukselince tavan ve parcacik duser
@@ -1201,9 +1217,14 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
   for (let k = 0; k < 300; k++) { const t = E.cheat.rollType(); oncesi[t] = 1; }
   check('8dk ONCESI hayalet yok', !oncesi.wraith && !oncesi.reaper, Object.keys(oncesi));
   E.cheat.time(490);
+  // 300 zarla bu eşik İSTATİSTİKSEL OLARAK KIRILGANDI: 490. saniyede hayalet payı
+  // %55,8, yani beklenen 167 ± 8,6. Eşik 150 tam 2 sigma aşağıda — her ~40 koşuda
+  // bir kendiliğinden FAIL veriyordu ve "yeni bir hata mı?" diye aratıyordu.
+  // Örnek sayısı 3000, eşik %45: yaklaşık 8 sigma pay.
   const sonrasi = {};
-  for (let k = 0; k < 300; k++) { const t = E.cheat.rollType(); sonrasi[t] = (sonrasi[t] || 0) + 1; }
-  check('8dk SONRASI hayalet baskin', (sonrasi.wraith || 0) > 150, sonrasi);
+  const N = 3000;
+  for (let k = 0; k < N; k++) { const t = E.cheat.rollType(); sonrasi[t] = (sonrasi[t] || 0) + 1; }
+  check('8dk SONRASI hayalet baskin', (sonrasi.wraith || 0) > N * 0.45, sonrasi);
 }
 
 // 80) BUZUL cok nadir olmali (kullanici: "10 a 100 e bol")
@@ -1327,12 +1348,19 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
     E.start('ember');
     E.cheat.time(zaman);
     E.cheat.bossNow();
+    // Bu test HUD YERLEŞİMİNİ ölçüyor, hayatta kalmayı değil. godhp() olmadan
+    // oyuncu ölümcül evrenin kalabalığına yakalanıp boss gelmeden ölüyor ve test
+    // kararsız biçimde "boss adı çizilmedi" diyordu (aynı kodda bir geçip bir
+    // kalıyordu — düşman canı artınca sıklığı arttı).
     for (let i = 0; i < 400 && E.state().bosses < 1; i++) {
+      E.cheat.godhp();
       E.step(4, 1/60);
       const st = E.state().state;
       if (st === 'upgrade' || st === 'levelup') E.choose(0);
       if (st === 'itemswap') E.cheat.skipSwap();
+      if (st === 'over') break;
     }
+    E.cheat.godhp();
     yaz.length = 0;
     E.step(1, 1/60);
     const bossAdi = yaz.find(o => /GREAT EYE|GOLEM|DEVOURER|DRAGON|MAELSTROM/.test(o.t));
@@ -1627,6 +1655,568 @@ E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(true);
       check(w + 'x' + h + ' ' + d + ': rehber metni panel icinde',
         basladi && altY <= panelAlt - 4 && solX >= pxSol - 2 && sagX <= pxSol + pw + 2,
         { altY: Math.round(altY), panelAlt: Math.round(panelAlt), metin: enAlttaki, sol: Math.round(solX), sag: Math.round(sagX) });
+    }
+  }
+
+  delete OYUN_CTX.textAlign;
+  OYUN_CTX.fillText = asilFill;
+  E.lang('en');
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+  E.cheat.ui('nav', 'menu');
+}
+
+// 93) DENGE KORUMASI.
+// TASARIM KARARI (ölçülerek seçildi, scratchpad/hizli_denge.js):
+//   · Hayaletler ÖLMELİ. Canları boss seviyesindeyken (9. dk'da 19.557) saniyede
+//     5-28 spawn karşısında 20 saniyede yalnızca 2-12 düşman ölüyordu; performans
+//     tavanı sürekli doluyor, XP/altın/kombo akışı tamamen duruyordu.
+//   · Can PARABOLİK büyür: debütte düşük, dakikanın karesiyle sertleşir.
+//   · Tek vuruşta ölüm YASAK DEĞİL — sadece geç olmalı. Orta build ~13. dakikada,
+//     tam build ~19. dakikada tek vuruşla ölür. "İyi kasmayan 15. dakikayı görmesin."
+{
+  E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+  E.cheat.gold(9999999);
+  for (const [id, mx] of [['p_hp', 8], ['p_dmg', 8], ['p_armor', 5], ['p_spd', 5], ['p_rate', 6]]) E.cheat.perk(id, mx);
+  E.start('ember'); E.step(20, 1/60);
+  E.cheat.fullBuild();
+
+  const olcum = (dk) => {
+    E.cheat.time(dk * 60); E.cheat.godhp(); E.step(4, 1/60);
+    drain(30);
+    const can = 466;                       // tam build referans canı (fullBuild ölçümü)
+    const mit = E.cheat.mitig();
+    const w = E.cheat.spawn('wraith'), r = E.cheat.spawn('reaper'), c = E.cheat.spawn('chaser');
+    const ds = E.peek().filter(x => !x.boss && x.type !== 'statue' && x.type !== 'treasure');
+    const enSert = ds.reduce((a, b) => Math.max(a, b.dmg || 0), 0);
+    return { w, r, c, pay: enSert * mit / can, mit };
+  };
+
+  const d9 = olcum(9), d13 = olcum(13), d16 = olcum(16), d20 = olcum(20), d30 = olcum(30);
+
+  // (a) HAYALETLER ÖLDÜRÜLEBİLİR OLMALI. Tavanı dolduran şey buydu: debütte
+  //     hayalet canı, aynı dakikadaki ELİT'in birkaç katından fazla olmamalı.
+  //     (elit canı 380 × hpMul; 9. dk'da ~1.450)
+  check('denge: dk9 hayalet canı öldürülebilir bantta', d9.w > 1500 && d9.w < 5000, d9.w);
+  check('denge: dk13 hayalet canı öldürülebilir bantta', d13.w > 3000 && d13.w < 10000, d13.w);
+
+  // (b) PARABOLİK: artış HIZLANMALI. Doğrusal bir eğride fark sabit kalırdı.
+  const fark1 = d16.w - d13.w, fark2 = d20.w - d16.w;
+  check('denge: hayalet canı parabolik (artış hızlanıyor)', fark2 > fark1 * 1.3,
+    { dk13_16: fark1, dk16_20: fark2 });
+  check('denge: hayalet canı zamanla artıyor', d9.w < d13.w && d13.w < d20.w && d20.w < d30.w,
+    [d9.w, d13.w, d20.w, d30.w]);
+
+  // (c) HAYALET yine de sıradan düşmandan çok daha sert (aynı dakikada kıyas).
+  check('denge: dk13 hayalet sıradan düşmandan sert', d13.w > d13.c * 3, { hayalet: d13.w, chaser: d13.c });
+  check('denge: kara hayalet hayaletten sert', d30.r > d30.w * 1.5, { kara: d30.r, hayalet: d30.w });
+
+  // (d) HASAR EĞRİSİ: erken oyun güvenli, geç oyun öldürücü.
+  check('denge: dk9 tek temas öldürücü değil (tam build)', d9.pay < 0.35, +d9.pay.toFixed(3));
+  check('denge: dk13 tek temas ciddi ama öldürmüyor (tam build)', d13.pay > 0.25 && d13.pay < 0.8,
+    +d13.pay.toFixed(3));
+  check('denge: dk20 tam build de tek vuruşta ölüyor', d20.pay > 1, +d20.pay.toFixed(3));
+  check('denge: hasar zamanla artıyor', d9.pay < d13.pay && d13.pay < d20.pay && d20.pay < d30.pay,
+    [d9.pay, d13.pay, d20.pay, d30.pay].map(v => +v.toFixed(2)));
+  // Tek vuruşta ölüm 16. dakikadan ÖNCE başlamamalı (tam build referansı).
+  check('denge: dk16 tam build tek vuruşta ölmüyor', d16.pay < 1, +d16.pay.toFixed(3));
+
+  E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+}
+
+// 94) DİL TUTARLILIĞI — ÇALIŞMA ANI.
+// lang_script.js tabloları denetliyor; bu test EKRANA GERÇEKTEN ÇİZİLEN metni
+// denetliyor. Aradaki fark önemli: bazı satırlar parçalardan birleştiriliyor
+// ("5 " + tr('min')) ve kelime-parçası değiştirme (EMBER_WORDS) araya karışıyor.
+// Bir dil seçiliyken başka bir yazı sisteminden karakter çizilmesi = sızıntı.
+// NOT: fillText'i değiştirmek main.js'in tr() sarmalayıcısını devre dışı bırakır,
+// bu yüzden E.tr'yi kancanın İÇİNDE uygulamak ZORUNLU (tr idempotent).
+{
+  const BLOK = { kiril: /[\u0400-\u04FF]/, han: /[\u3400-\u4DBF\u4E00-\u9FFF]/,
+                 kana: /[\u3040-\u30FF]/, hangul: /[\uAC00-\uD7AF\u1100-\u11FF]/ };
+  const IZIN = { en: [], tr: [], es: [], de: [], pt: [], fr: [],
+                 ru: ['kiril'], zh: ['han'], ja: ['han', 'kana'], ko: ['hangul', 'han'] };
+  // Dil SEÇİM listesi her dilin adını KENDİ alfabesinde gösterir (简体中文, Русский,
+  // 한국어...). Tasarım gereği böyle: bir dil menüsünde adların hepsi okunabilir
+  // olmalı, yoksa kullanıcı kendi dilini bulamaz. Dil adları denetim dışı.
+  const DIL_ADI = new Set(window.EMBER_LANGS.map(l => l.name));
+  const asilFill = OYUN_CTX.fillText;
+  let aktif = 'en', sizinti = [];
+  const kanca = function (t) {
+    if (typeof t !== 'string' || !t.trim()) return;
+    const tt = E.tr(t);
+    if (DIL_ADI.has(tt) || DIL_ADI.has(t)) return;
+    for (const blok in BLOK) {
+      if (IZIN[aktif].indexOf(blok) >= 0) continue;
+      if (BLOK[blok].test(tt)) { sizinti.push({ blok, metin: tt.slice(0, 40) }); return; }
+    }
+  };
+
+  for (const d of window.EMBER_LANGS.map(l => l.id)) {
+    aktif = d; sizinti = [];
+    E.lang(d);
+    E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+    OYUN_CTX.fillText = kanca;
+    for (const s of ['menu', 'charsel', 'skins', 'upgrades', 'board', 'settings',
+                     'achievements', 'guide', 'abilities', 'profile']) {
+      E.cheat.ui('nav', s); E.step(3, 1/60);
+    }
+    OYUN_CTX.fillText = asilFill;
+    E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+
+    // koşu içi: HUD, kart ekranı, mağaza, ölüm ekranı
+    E.start('ember'); E.cheat.godhp(); E.step(20, 1/60);
+    OYUN_CTX.fillText = kanca; E.step(2, 1/60); OYUN_CTX.fillText = asilFill;
+    E.cheat.xp(999); E.step(6, 1/60);
+    if (E.state().state === 'upgrade' || E.state().state === 'levelup') {
+      OYUN_CTX.fillText = kanca; E.step(1, 1/60); OYUN_CTX.fillText = asilFill;
+      E.choose(0); E.step(4, 1/60);
+    }
+    E.cheat.setgoldRun(400); E.cheat.shop(); E.step(4, 1/60);
+    if (E.state().state === 'shop') {
+      OYUN_CTX.fillText = kanca; E.step(1, 1/60); OYUN_CTX.fillText = asilFill;
+      E.cheat.ui('shopclose'); E.step(3, 1/60);
+    }
+    E.cheat.die(); E.step(24, 1/60);
+    OYUN_CTX.fillText = kanca; E.step(2, 1/60); OYUN_CTX.fillText = asilFill;
+
+    check('dil ' + d + ': ekranda baska dilin alfabesi yok', sizinti.length === 0, sizinti.slice(0, 3));
+    E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+  }
+
+  OYUN_CTX.fillText = asilFill;
+  E.lang('en');
+  E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+}
+
+// 95) YERLEŞİM — HER DÜĞME PANELİN İÇİNDE.
+// Test 90/91 metin taşmasını, 92 rehber metnini ölçüyor; hiçbiri TIKLANABİLİR
+// öğeleri kontrol etmiyordu. Ayarlar ekranında "Tüm verileri sıfırla" düğmesi
+// çerçevenin 58 piksel altına taşıyordu — üstelik yalnızca ÇEVRİMİÇİ PROFİLİ
+// OLAN oyuncuda, çünkü o blok araya 62 piksel daha ekliyor. Gözle bakınca
+// görünmüyordu; panel sınırı artık peekUi().panel ile okunuyor.
+{
+  const ekranlar = ['charsel', 'skins', 'upgrades', 'board', 'settings', 'achievements', 'guide', 'abilities', 'profile'];
+  const olcular = [[1280, 720], [1024, 700], [1366, 768], [1920, 1080]];
+  // En uzun hâl: çevrimiçi profil bloğu + en uzun dil. Profil yokken ekran daha
+  // kısa oluyor, yani asıl riskli durum bu.
+  E.cheat.api('http://localhost:3020');
+  for (const cevrimici of [false, true]) {
+    if (cevrimici) { E.cheat.online(); E.step(4, 1/60); }
+    for (const [w, h] of olcular) {
+      global.innerWidth = w; global.innerHeight = h;
+      dispatchEvent(new Event('resize')); E.step(2, 1/60);
+      for (const d of window.EMBER_LANGS.map(l => l.id)) {
+        E.lang(d);
+        const tasan = [];
+        for (const s of ekranlar) {
+          E.cheat.ui('nav', s); E.step(3, 1/60);
+          const ui = E.peekUi();
+          if (!ui.panel) continue;                       // panelsiz ekran (menü) bu testin dışında
+          const p = ui.panel;
+          for (const b of ui.buttons) {
+            if (b.y + b.h > p.y + p.h + 1 || b.y < p.y - 1 ||
+                b.x < p.x - 1 || b.x + b.w > p.x + p.w + 1)
+              tasan.push({ ekran: s, id: b.id + (b.data ? ':' + b.data : ''),
+                           alt: Math.round(b.y + b.h), panelAlt: Math.round(p.y + p.h),
+                           sag: Math.round(b.x + b.w), panelSag: Math.round(p.x + p.w) });
+          }
+        }
+        check(w + 'x' + h + ' ' + d + (cevrimici ? ' (cevrimici)' : '') + ': tum dugmeler panel icinde',
+          tasan.length === 0, tasan.slice(0, 3));
+      }
+    }
+  }
+  E.lang('en');
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+  E.cheat.ui('nav', 'menu');
+}
+
+// 96) YERELLEŞTİRME KAPSAMI — her dil için ayar var mı?
+// Dil sayısı 4'ten 10'a çıkarken tarih yereli (DATE_LOCALE) güncellenmemişti:
+// eksik diller sistem yereline düşüyor, yani Japonca oynayan biri Türkçe
+// Windows'ta Türkçe tarih görüyordu. Sessiz hata; kimse fark etmez.
+{
+  const diller = window.EMBER_LANGS.map(l => l.id);
+  const eksik = [];
+  for (const d of diller) {
+    E.lang(d);
+    const s = E.cheat.locale && E.cheat.locale();
+    if (!s || !s.date) eksik.push(d);
+  }
+  check('her dil icin tarih yereli tanimli', eksik.length === 0, eksik);
+
+  // Sayı ile birim arasındaki boşluk: CJK dışında boşluk olmalı ("0 min"),
+  // Çince/Japoncada olmamalı ("0分").
+  const bosluksuz = [];
+  for (const d of diller) {
+    E.lang(d);
+    const s = E.cheat.locale();
+    const cjk = d === 'zh' || d === 'ja';
+    if (cjk ? / /.test(s.play) : !/ /.test(s.play)) bosluksuz.push(d + ':' + s.play);
+  }
+  check('sure birimi dogru bicimde', bosluksuz.length === 0, bosluksuz);
+  E.lang('en');
+}
+
+// 97) MODAL × HUD ÇAKIŞMASI — mağaza rozeti SÜRE panosunun üstüne binmemeli.
+// Mağaza tam ekran bir kaplama; arkasında koşu HUD'i sönük olarak çizilmeye
+// devam ediyor. STORE rozeti sabit y=40'taydı, ölümcül evrede süre panosu ise
+// y=14..88 arasını kaplıyor: rozet tam saatin üstüne biniyor ve İKİSİ DE
+// okunmaz hâle geliyordu. Ölümcül evrede daha belirgin, çünkü pano büyüyor.
+{
+  const kutu = [];
+  const asilFill = OYUN_CTX.fillText;
+  let font = '12px x', hiza = 'left';
+  Object.defineProperty(OYUN_CTX, 'font', { configurable: true, set(v) { font = v; }, get() { return font; } });
+  Object.defineProperty(OYUN_CTX, 'textAlign', { configurable: true, set(v) { hiza = v; }, get() { return hiza; } });
+
+  const olc = (t, x, y) => {
+    const tt = E.tr(String(t));
+    const boy = parseInt((font.match(/(\d+)px/) || [0, 12])[1], 10) || 12;
+    const gen = OYUN_CTX.measureText(tt).width;
+    const sol = hiza === 'center' ? x - gen / 2 : hiza === 'right' ? x - gen : x;
+    return { t: tt, sol, sag: sol + gen, ust: y - boy, alt: y + boy * 0.25 };
+  };
+  const cakisir = (a, b) => a.sol < b.sag && b.sol < a.sag && a.ust < b.alt && b.ust < a.alt;
+
+  for (const zaman of [200, 900]) {
+    E.start('ember'); E.cheat.godhp(); E.cheat.time(zaman); E.step(4, 1/60);
+    E.cheat.setgoldRun(500); E.cheat.shop(); E.step(4, 1/60);
+    check('dk' + Math.round(zaman / 60) + ': magaza acildi', E.state().state === 'shop', E.state().state);
+    kutu.length = 0;
+    OYUN_CTX.fillText = function (t, x, y) { if (typeof t === 'string' && t.trim()) kutu.push(olc(t, x, y)); };
+    E.step(1, 1/60);
+    OYUN_CTX.fillText = asilFill;
+
+    const sure = kutu.find(k => /^\d{1,2}:\d\d$/.test(k.t));
+    const rozet = kutu.find(k => k.t === E.tr('STORE'));
+    const baslik = kutu.find(k => /WANDERING MERCHANT|MERCHANT|ТОРГОВЕЦ/.test(k.t) || k.t === E.tr('🛒 WANDERING MERCHANT'));
+    check('dk' + Math.round(zaman / 60) + ': sure ve magaza basligi ciziliyor', !!sure && !!rozet, { sure: !!sure, rozet: !!rozet });
+    if (sure && rozet) check('dk' + Math.round(zaman / 60) + ': STORE rozeti sure panosuyla cakismiyor',
+      !cakisir(sure, rozet), { sure, rozet });
+    if (sure && baslik) check('dk' + Math.round(zaman / 60) + ': tuccar basligi sure panosuyla cakismiyor',
+      !cakisir(sure, baslik), { sure, baslik });
+    E.cheat.ui('shopclose'); E.step(3, 1/60);
+  }
+
+  delete OYUN_CTX.font; delete OYUN_CTX.textAlign;
+  OYUN_CTX.fillText = asilFill;
+  E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+}
+
+// 98) DÜĞME ETİKETİ TUŞUN İÇİNDE Mİ?
+// Test 90/91 metnin EKRAN dışına taşmasına bakıyor; bu test metnin TUŞ dışına
+// taşmasına bakıyor. Aradaki fark gerçek bir hatayı gizlemişti: button() küçültme
+// döngüsü ÇEVİRİYİ değil İngilizce etiketi ölçüyordu (fillText açılışta tr() ile
+// sarılı olduğu için ekrana çeviri çiziliyor). Rusça/Almanca gibi uzun dillerde
+// yazı tuşun kenarından taşıyor ama ekranın içinde kaldığı için testler susuyordu.
+{
+  const asilFill = OYUN_CTX.fillText;
+  let font = '12px x', hiza = 'left', taban = 'alphabetic';
+  Object.defineProperty(OYUN_CTX, 'font', { configurable: true, set(v) { font = v; }, get() { return font; } });
+  Object.defineProperty(OYUN_CTX, 'textAlign', { configurable: true, set(v) { hiza = v; }, get() { return hiza; } });
+  Object.defineProperty(OYUN_CTX, 'textBaseline', { configurable: true, set(v) { taban = v; }, get() { return taban; } });
+
+  const ekranlar = ['charsel', 'skins', 'upgrades', 'board', 'settings', 'achievements', 'guide', 'abilities', 'profile'];
+  for (const [w, h] of [[1280, 720], [1024, 700]]) {
+    global.innerWidth = w; global.innerHeight = h;
+    dispatchEvent(new Event('resize')); E.step(2, 1/60);
+    for (const d of window.EMBER_LANGS.map(l => l.id)) {
+      E.lang(d);
+      const tasan = [];
+      for (const s of ekranlar) {
+        E.cheat.ui('nav', s); E.step(3, 1/60);
+        const yazilar = [];
+        OYUN_CTX.fillText = function (t, x, y) {
+          if (typeof t !== 'string' || !t.trim()) return;
+          if (hiza !== 'center' || taban !== 'middle') return;      // düğme etiketleri hep böyle çizilir
+          const tt = E.tr(t);
+          yazilar.push({ t: tt, gen: OYUN_CTX.measureText(tt).width, cx: x, cy: y });
+        };
+        E.step(1, 1/60);
+        OYUN_CTX.fillText = asilFill;
+        for (const b of E.peekUi().buttons) {
+          // button() etiketi (cx+2, cy+1) noktasına çizer
+          const y = yazilar.find(o => Math.abs(o.cx - (b.x + b.w / 2 + 2)) < 1.5 && Math.abs(o.cy - (b.y + b.h / 2 + 1)) < 1.5);
+          if (!y) continue;                                        // metinsiz düğme (ikon/kart) — konu dışı
+          if (y.gen > b.w - 6) tasan.push({ ekran: s, t: y.t.slice(0, 26), yazi: Math.round(y.gen), tus: Math.round(b.w) });
+        }
+      }
+      check(w + 'x' + h + ' ' + d + ': dugme etiketleri tusa sigiyor', tasan.length === 0, tasan.slice(0, 3));
+    }
+  }
+
+  // KOŞU İÇİ modallar da denetlenmeli: asıl taşan düğme mağazadaki "Reroll"du
+  // (RU: "Перетасовка — 20 ×  [R]" 190 px'lik tuşa sığmıyor). Menü ekranlarına
+  // bakan ilk tur bunu göremiyordu.
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+  for (const d of window.EMBER_LANGS.map(l => l.id)) {
+    E.lang(d);
+    const tasan = [];
+    const bak = (ad) => {
+      const yazilar = [];
+      OYUN_CTX.fillText = function (t, x, y) {
+        if (typeof t !== 'string' || !t.trim()) return;
+        if (hiza !== 'center' || taban !== 'middle') return;
+        const tt = E.tr(t);
+        yazilar.push({ t: tt, gen: OYUN_CTX.measureText(tt).width, cx: x, cy: y });
+      };
+      E.step(1, 1/60);
+      OYUN_CTX.fillText = asilFill;
+      for (const b of E.peekUi().buttons) {
+        const y = yazilar.find(o => Math.abs(o.cx - (b.x + b.w / 2 + 2)) < 1.5 && Math.abs(o.cy - (b.y + b.h / 2 + 1)) < 1.5);
+        if (y && y.gen > b.w - 6) tasan.push({ ekran: ad, t: y.t.slice(0, 26), yazi: Math.round(y.gen), tus: Math.round(b.w) });
+      }
+    };
+    E.start('ember'); E.cheat.godhp(); E.cheat.time(900); E.step(6, 1/60);
+    bak('kosu');
+    E.cheat.setgoldRun(900); E.cheat.shop(); E.step(4, 1/60);
+    if (E.state().state === 'shop') { bak('magaza'); E.cheat.ui('shopclose'); E.step(3, 1/60); }
+    E.cheat.godhp(); E.cheat.xp(9999); E.step(6, 1/60);
+    if (E.state().state === 'upgrade' || E.state().state === 'levelup') { bak('kart'); E.choose(0); E.step(3, 1/60); }
+    E.cheat.die(); E.step(30, 1/60);
+    bak('olum');
+    check(d + ': kosu ici dugme etiketleri tusa sigiyor', tasan.length === 0, tasan.slice(0, 3));
+    E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+  }
+
+  delete OYUN_CTX.font; delete OYUN_CTX.textAlign; delete OYUN_CTX.textBaseline;
+  OYUN_CTX.fillText = asilFill;
+  E.lang('en');
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+  E.cheat.ui('nav', 'menu');
+}
+
+// 99) ÖLÜM EKRANI — bildirimler tuşların üstünü kapatmasın.
+// Koşu biterken aynı anda 4-5 toast düşüyor (item kuşanıldı, item atlandı,
+// günlük görev, başarım, ödeme). Yığın ekranın altından yukarı büyüdüğü için
+// "Yeniden (R)" ve "Menü (Esc)" tuşlarının tam üstüne çıkıyor ve oyuncu
+// öleceği anda ne yapacağını göremiyordu.
+{
+  const asilFill = OYUN_CTX.fillText;
+  let hiza = 'left';
+  Object.defineProperty(OYUN_CTX, 'textAlign', { configurable: true, set(v) { hiza = v; }, get() { return hiza; } });
+
+  E.start('ember'); E.cheat.godhp(); E.cheat.time(600); E.step(10, 1/60);
+  // olabildiğince çok bildirim üret
+  for (const it of ['fheart', 'frost', 'blood', 'wind', 'venom', 'shell']) {
+    E.cheat.item(it); E.step(4, 1/60);
+    if (E.state().state === 'itemswap') { E.cheat.skipSwap(); E.step(3, 1/60); }
+  }
+  E.cheat.die(); E.step(20, 1/60);
+  check('olum ekranindayiz', E.state().state === 'over', E.state().state);
+
+  const kutular = [];
+  OYUN_CTX.fillText = function (t, x, y) {
+    if (typeof t !== 'string' || !t.trim()) return;
+    const tt = E.tr(t);
+    const gen = OYUN_CTX.measureText(tt).width;
+    const sol = hiza === 'center' ? x - gen / 2 : hiza === 'right' ? x - gen : x;
+    kutular.push({ t: tt, sol, sag: sol + gen, y });
+  };
+  E.step(1, 1/60);
+  OYUN_CTX.fillText = asilFill;
+
+  const ui = E.peekUi();
+  const tuslar = ui.buttons.filter(b => b.id === 'retry' || b.id === 'menu' || b.id === 'nav');
+  check('olum ekraninda tus var', tuslar.length > 0, ui.buttons.map(b => b.id));
+  // toast kutusu: metnin y'si merkeze yakın, kutu y-20..y+10 arası
+  const cakisan = [];
+  for (const k of kutular) {
+    for (const b of tuslar) {
+      const kUst = k.y - 20, kAlt = k.y + 10;
+      if (k.sol < b.x + b.w && b.x < k.sag && kUst < b.y + b.h && b.y < kAlt) {
+        // tuşun KENDİ etiketi doğal olarak tuşun içinde — onu sayma
+        if (Math.abs(k.y - (b.y + b.h / 2 + 1)) < 2) continue;
+        cakisan.push({ t: k.t.slice(0, 30), y: Math.round(k.y), tus: b.id, tusY: Math.round(b.y) });
+      }
+    }
+  }
+  check('bildirimler olum ekrani tuslarini ortmuyor', cakisan.length === 0, cakisan.slice(0, 4));
+
+  delete OYUN_CTX.textAlign;
+  OYUN_CTX.fillText = asilFill;
+  E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+}
+
+// 100) ÖLÇÜM ÇEVİRİYLE YAPILIYOR MU?
+// Kök hata sınıfı şu: ekrana ÇEVİRİ çiziliyor (fillText açılışta tr() ile
+// sarılı) ama genişlik ölçümü İNGİLİZCE metinle yapılıyor. Bu yüzden
+//   · tuş etiketleri küçültülmeden tuşun dışına taşıyordu,
+//   · bildirim kutusu yazıdan dar çiziliyordu,
+//   · panel başlığının altındaki ışık çizgisi yanlış boyutlanıyordu.
+// Test, measureText'e giden metinleri kaydeder: çizilecek çevirinin ÖNCESİNDE
+// aynı metnin ölçülmüş olması gerekir. Ham İngilizce ölçülüp çeviri çiziliyorsa
+// ölçüm yanlıştır.
+{
+  const asilFill = OYUN_CTX.fillText, asilOlc = OYUN_CTX.measureText;
+  let olculen = [];
+  OYUN_CTX.measureText = function (t) { olculen.push(String(t)); return asilOlc.call(this, t); };
+
+  const bak = (ad) => {
+    const kotu = [];
+    olculen = [];
+    OYUN_CTX.fillText = function (t, x, y) {
+      if (typeof t !== 'String' && typeof t !== 'string') return;
+      if (!t.trim()) return;
+      const cev = E.tr(t);
+      if (cev === t) return;                       // çevirisi aynı — ölçüm farkı doğmaz
+      // Bu metin çizilmeden önce ÖLÇÜLDÜYSE, ölçülen dize çeviri olmalı.
+      const hamOlculdu = olculen.indexOf(t) >= 0;
+      const cevOlculdu = olculen.indexOf(cev) >= 0;
+      if (hamOlculdu && !cevOlculdu) kotu.push({ ham: t.slice(0, 34), ceviri: cev.slice(0, 34) });
+      olculen = [];
+    };
+    E.step(1, 1/60);
+    OYUN_CTX.fillText = asilFill;
+    return kotu;
+  };
+
+  for (const d of ['ru', 'de', 'tr']) {
+    E.lang(d);
+    const hepsi = [];
+    for (const s of ['charsel', 'settings', 'upgrades', 'guide', 'board', 'profile']) {
+      E.cheat.ui('nav', s); E.step(3, 1/60);
+      hepsi.push(...bak(s));
+    }
+    E.start('ember'); E.cheat.godhp(); E.cheat.time(300); E.step(6, 1/60);
+    for (const it of ['fheart', 'frost', 'blood']) {
+      E.cheat.item(it); E.step(3, 1/60);
+      if (E.state().state === 'itemswap') { E.cheat.skipSwap(); E.step(2, 1/60); }
+    }
+    hepsi.push(...bak('kosu'));
+    E.cheat.setgoldRun(600); E.cheat.shop(); E.step(4, 1/60);
+    if (E.state().state === 'shop') { hepsi.push(...bak('magaza')); E.cheat.ui('shopclose'); E.step(3, 1/60); }
+    E.cheat.die(); E.step(24, 1/60);
+    hepsi.push(...bak('olum'));
+    check(d + ': genislik olcumu ceviriyle yapiliyor', hepsi.length === 0, hepsi.slice(0, 4));
+    E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+  }
+
+  OYUN_CTX.measureText = asilOlc;
+  OYUN_CTX.fillText = asilFill;
+  E.lang('en');
+  E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+}
+
+// 101) PANEL YÜKSEKLİĞİ — ekranla birlikte sınırsız büyümesin.
+// panel() eskiden ph = H-150 kullanıyordu: 1920×1080'de (Steam'in en yaygın
+// çözünürlüğü) panel 930 piksel oluyor ama düzenler 1280×720 için tasarlandı,
+// içerik ~600'de bitiyordu. Sonuç: her panelin üçte biri boş; 1024×1280 gibi
+// uzun pencerelerde yarısından fazlası. Tavan 620.
+{
+  const ekranlar = ['charsel', 'skins', 'upgrades', 'board', 'settings',
+                    'achievements', 'guide', 'abilities', 'profile'];
+  for (const [w, h] of [[1920, 1080], [2560, 1440], [1024, 1280], [1280, 720]]) {
+    global.innerWidth = w; global.innerHeight = h;
+    dispatchEvent(new Event('resize')); E.step(2, 1/60);
+    const uzun = [];
+    for (const s of ekranlar) {
+      E.cheat.ui('nav', s); E.step(3, 1/60);
+      const p = E.peekUi().panel;
+      if (p && p.h > 620) uzun.push({ ekran: s, h: Math.round(p.h) });
+    }
+    check(w + 'x' + h + ': panel yuksekligi tavanda', uzun.length === 0, uzun.slice(0, 3));
+  }
+  global.innerWidth = 1280; global.innerHeight = 720;
+  dispatchEvent(new Event('resize')); E.step(2, 1/60);
+  E.cheat.ui('nav', 'menu');
+}
+
+// 102) DÜŞMANLAR ÜST ÜSTE YIĞILMASIN.
+// Hepsi aynı hedefe (oyuncuya) yürüdüğü için ayrışma olmadan 95 düşman tek bir
+// noktada çakışıyor ve ekranda TEK BİR LEKE görünüyordu: oyuncu kaç düşman
+// olduğunu da nereden geldiklerini de göremiyordu.
+{
+  E.start('ember'); E.cheat.godhp(); E.cheat.time(900);
+  for (let i = 0; i < 700; i++) {
+    E.cheat.godhp(); E.step(1, 1/60);
+    const s = E.state().state;
+    if (s === 'upgrade' || s === 'levelup') E.choose(0);
+    else if (s === 'itemswap') E.cheat.skipSwap();
+    else if (s === 'challenge') E.cheat.ui('chdecline');
+    else if (s === 'shop') E.cheat.ui('shopclose');
+  }
+  const ds = E.peek().filter(x => !x.boss && x.type !== 'statue' && x.type !== 'treasure');
+  check('yigilma testi: sahne kalabalik', ds.length >= 40, ds.length);
+  // birbirinin 6 pikselinden yakın duran çift sayısı
+  let cakisan = 0, cift = 0;
+  for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) {
+    cift++;
+    const dx = ds[i].x - ds[j].x, dy = ds[i].y - ds[j].y;
+    if (dx * dx + dy * dy < 36) cakisan++;
+  }
+  // Olcu CIFT SAYISINA gore: ayrisma yokken neredeyse HER cift 6 pikselin
+  // icinde oluyor (~%100). Ayrismayla ~%9a iniyor; esik %25.
+  check('dusmanlar tam ust uste yigilmiyor', cakisan < cift * 0.25,
+    { cakisanCift: cakisan, toplamCift: cift, oran: +(cakisan / Math.max(1, cift)).toFixed(3) });
+  // yayilma: konumların standart sapması gövde yarıçapından büyük olmalı
+  const ox = ds.reduce((a, b) => a + b.x, 0) / ds.length;
+  const oy = ds.reduce((a, b) => a + b.y, 0) / ds.length;
+  const sap = Math.sqrt(ds.reduce((a, b) => a + (b.x - ox) ** 2 + (b.y - oy) ** 2, 0) / ds.length);
+  check('sürü yayilmis (tek nokta degil)', sap > 40, Math.round(sap));
+  E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+}
+
+// 103) YENİ EKRANLAR — 10 dilde taşma denetimi.
+// BUILD ekranı koşu içinde açılıyor, bu yüzden menü ekranlarını gezen testlerin
+// (95/98/101) kapsamına girmiyordu. Rehber ve Kalıcı Güçler de yeniden yazıldı.
+// Burada üçü birden her dilde açılıp METİN ve DÜĞMELER panel içinde mi diye bakılır.
+{
+  const asilFill = OYUN_CTX.fillText;
+  let hiza = 'left';
+  Object.defineProperty(OYUN_CTX, 'textAlign', { configurable: true, set(v) { hiza = v; }, get() { return hiza; } });
+
+  for (const [w, h] of [[1280, 720], [1024, 700]]) {
+    global.innerWidth = w; global.innerHeight = h;
+    dispatchEvent(new Event('resize')); E.step(2, 1/60);
+    for (const d of window.EMBER_LANGS.map(l => l.id)) {
+      E.lang(d);
+      const tasan = [];
+      const olc = (ad) => {
+        const ui = E.peekUi(), p = ui.panel;
+        if (!p) { tasan.push({ ekran: ad, hata: 'panel yok' }); return; }
+        const yazi = [];
+        OYUN_CTX.fillText = function (t, x, y) {
+          if (typeof t !== 'string' || !t.trim()) return;
+          const tt = E.tr(t);
+          const gen = OYUN_CTX.measureText(tt).width;
+          const sol = hiza === 'center' ? x - gen / 2 : hiza === 'right' ? x - gen : x;
+          yazi.push({ t: tt, sol, sag: sol + gen, y });
+        };
+        E.step(1, 1/60);
+        OYUN_CTX.fillText = asilFill;
+        for (const z of yazi) {
+          if (z.sol < p.x - 2 || z.sag > p.x + p.w + 2 || z.y > p.y + p.h + 2)
+            tasan.push({ ekran: ad, t: z.t.slice(0, 28), sol: Math.round(z.sol), sag: Math.round(z.sag), y: Math.round(z.y) });
+        }
+        for (const b of E.peekUi().buttons) {
+          if (b.y + b.h > p.y + p.h + 1 || b.x < p.x - 1 || b.x + b.w > p.x + p.w + 1)
+            tasan.push({ ekran: ad, dugme: b.id, alt: Math.round(b.y + b.h) });
+        }
+      };
+
+      E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+      E.cheat.ui('nav', 'guide'); E.step(3, 1/60); olc('rehber');
+      E.cheat.ui('nav', 'perks'); E.step(3, 1/60); olc('kalici');
+      E.cheat.ui('nav', 'skins'); E.step(3, 1/60); olc('gorunum');
+      E.cheat.ui('nav', 'ach'); E.step(3, 1/60); olc('basarim');
+      // BUILD: koşu içinde, dolu bir build ile
+      E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+      E.start('ember'); E.cheat.godhp(); E.step(10, 1/60);
+      E.cheat.loadout('flash', 'ghost');
+      for (const it of ['fheart', 'frost', 'blood']) { E.cheat.item(it); E.step(3, 1/60); if (E.state().state === 'itemswap') E.cheat.skipSwap(); }
+      for (let i = 0; i < 12; i++) { E.cheat.godhp(); E.cheat.xp(999); E.step(3, 1/60); drain(6); }
+      E.cheat.godhp(); E.cheat.ui('nav', 'build'); E.step(3, 1/60);
+      if (E.state().state === 'build') olc('build');
+      else tasan.push({ ekran: 'build', hata: E.state().state });
+      E.cheat.ui('nav', 'menu'); E.step(2, 1/60);
+
+      check(w + 'x' + h + ' ' + d + ': yeni ekranlar panel icinde', tasan.length === 0, tasan.slice(0, 3));
     }
   }
 

@@ -18,6 +18,13 @@ const jobs = [
   ['lang_audit.js', ['ja'], here],
   ['lang_audit.js', ['ko'], here],
   ['lang_numbers.js', [], here],
+  // Dil TUTARLILIGI: bir dilin tablosuna baska dilin metni karismasin
+  // (Korece tabloya Rusca kelime sizmasi tam boyle bir hataydi).
+  ['lang_script.js', [], here],
+  ['lang_terms.js', [], here],
+  // Kaynak koddaki HER kullanici metni cevriliyor mu (gezinti ile ugranmayan
+  // nadir toast/uyari yollari dahil).
+  ['lang_source.js', [], here],
   // Bug avcisi: uzun kosu + rastgele girdi, her karede degismez kontrolu.
   ['fuzz.js', ['12', '12345'], here],
   ['fuzz.js', ['12', '424242'], here],
@@ -25,7 +32,10 @@ const jobs = [
   // Vercel sunucusuz islevi. Hicbiri gercek kimlik bilgisi istemiyor.
   ['../server/server.test.js', [], root],
   ['../server/stores.test.js', [], root],
-  ['../server/api.test.js', [], root]
+  ['../server/api.test.js', [], root],
+  // DERLEME: yayinlanan dosya kaynaktan uretiliyor; sozdizimi ve calisirligi
+  // dogrulanmazsa bozuk bir main.js sessizce Steam'e/web'e gidebilir.
+  ['build.test.js', [], here]
 ];
 
 let fail = 0;

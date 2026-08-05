@@ -21,7 +21,13 @@ const L = window.EMBER_L;
 // Fazladan sayı serbest — birçok dil "one run"u sayıyla yazıyor ("1回のプレイ",
 // "1 de 3 cartas", "2倍"). Bu doğal ve doğru; kilitlenmesi gereken şey İngilizce'de
 // GEÇEN bir değerin kaybolması ya da değişmesi ("+28%" → "+82%").
-const sayilar = (s) => (String(s).match(/\d+(?:[.,]\d+)?/g) || []).map(x => x.replace(',', '.'));
+// BİNLİK AYIRICI YERELE GÖRE DEĞİŞİR ve bu bir hata değildir:
+// EN "10,000" · TR/DE "10.000" · FR/RU "10 000" (ince/normal boşluk) · JA "10,000".
+// Kıyastan önce rakam grupları arasındaki ayırıcı silinir, böylece karşılaştırma
+// biçimi değil DEĞERİ görür. (İki geçiş: 100.000 gibi çift gruplar için.)
+const AYIRICI = /(\d)[    ,.](\d{3})(?!\d)/g;
+const norm = (s) => String(s).replace(AYIRICI, '$1$2').replace(AYIRICI, '$1$2');
+const sayilar = (s) => (norm(s).match(/\d+(?:[.,]\d+)?/g) || []).map(x => x.replace(',', '.'));
 
 let toplam = 0, sorun = 0;
 for (const dil of Object.keys(L)) {
