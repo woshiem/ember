@@ -555,11 +555,13 @@
     slotCd, ghostT, shieldT, freezeT, trailZones, vortices, zoneTimer, lastDirX, lastDirY, scorch = [], scorchT = 0, rings = [],
     bossPending, bossWarnT, bossTier, chests, hearts, dmgNums, comboN, comboT, hitStop = 0,
     runItems, itemDrops, goldDrops, powerups, pendingItem, goldRun, magnetAllT, statueT, swingT, swingA, punchT, swingFx = null,
-    itemDropCd = 0,
+    itemDropCd = 0, gucDusCd = 0, kalpDusCd = 0, altinDusCd = 0,   // ganimet sogutmalari (TDZ: reset() bunlardan once calisiyor)
+    lsButce = 0,             // can calmanin bu karedeki tavani (bkz. hurtEnemy)
     hasteT = 0, rageT = 0, invulnT = 0,
     hordeT = 90, hordeCount = 0, resumeCount = 0, decoys = [], noHitT = 0, damageTaken = 0, goldFromKills = 0,
     skillUses = 0, bossesKilled = 0, diff, dailyT = 0,
     runBuffs = {}, merchants = [], merchantT = 55, shopItems = [], rerolls = 0, merchSuppressed = false,
+    shopBought = {},         // magazadan alinanlar: build ekraninda gorunsun
     itemSkips = 0,           // kaç kez item reddedildi (3'ten sonra yeni item düşmez)
     freeRerolls = 0, revivesLeft = 0, banished = {}, banishLeft = 2,   // kalıcı güçlendirmeler + kart yasaklama
     challenges = [], challengeShown = {}, challengeMul = 1,   // MEYDAN OKUMA sunağı (dk 2 ve 8)
@@ -626,7 +628,13 @@
   // spawn hizi saniyede 28, tavan surekli doluyor ve "oldurdukce yeni dusman
   // geliyor" hissi olusuyordu. Yukseltildi; kare suresi bozulursa uyarlanabilir
   // kalite zaten kademeyi dusurup tavani kendiliginden kisiyor.
-  const perfEnemyCap = () => [150, 105, 72][perfLevel];
+  // TAVAN GOVDE BOYUTUNA GORE. 12. dakikadan sonra sahnenin tamami r=32 kara
+  // hayalet: 150 tanesi geometrik olarak ~400 px yaricapinda tikanmis bir
+  // duvar demek (hem okunmaz hem pahali). O evrede tavan 100.
+  const perfEnemyCap = () => {
+    const t = [150, 105, 72][perfLevel];
+    return time >= REAPER_AT ? Math.min(t, 100) : t;
+  };
   function perfTick(dt) {
     perfTimer += dt;
     if (perfTimer < 1) return;
@@ -641,7 +649,12 @@
     const cap = perfEnemyCap();
     const aday = enemies
       .map((e, i) => ({ i, e, d: dist2(e.x, e.y, player.x, player.y) }))
-      .filter(o => !o.e.boss && o.e.type !== 'statue' && o.e.type !== 'treasure' && !onScreen(o.e))
+      // YALNIZCA IYICE DISARIDAKILER. onScreen payi 26 px: kenardan 30 px
+      // disarida duran, yani neredeyse gorunen bir dusman da kirpilabiliyordu
+      // ve oyuncu 'gozumun onunde kayboldu' diye gorebilirdi. En az 160 px
+      // disarida olmasi sart.
+      .filter(o => !o.e.boss && o.e.type !== 'statue' && o.e.type !== 'treasure' &&
+        (o.e.x < -160 || o.e.x > W + 160 || o.e.y < -160 || o.e.y > H + 160))
       .sort((a2, b2) => b2.d - a2.d);
     let fazla = enemies.filter(e => !e.boss).length - cap;
     for (const o of aday) {
@@ -702,7 +715,18 @@
     if (state === 'charsel' && (k === ' ' || k === 'enter')) return startGame();
     if (state === 'over' && (k === 'r' || k === 'enter')) return startGame();
     if (state === 'over' && k === 'escape') return gotoMenu();
-    if (k === 'r' && state === 'play') return startGame();
+    // NOT: kosu sirasinda R ile yeniden baslatma KALDIRILDI. Yanlislikla basip
+    // 15 dakikalik kosuyu bir anda silmek icin hicbir uyari yoktu; kosudan
+    // cikmanin yolu zaten L'yi BASILI TUTMAK (kazara basmaya kapali).
+    // R hala kart ekraninda ve magazada 'yenile', olum ekraninda 'tekrar dene'.
+    // BUILD EKRANI: yalnizca TAB. ('B' kaldirildi — yazi girisi olmayan bir
+    // oyunda bile tek harfli ikinci bir kisayol kafa karistiriyordu.)
+    // Bu blok Esc kontrolunden ONCE geliyor: build acikken Esc'in menuye
+    // gitmesini degil, build'i KAPATMASINI istiyoruz.
+    if (k === 'tab' && (state === 'play' || state === 'build')) {
+      state = state === 'build' ? 'play' : 'build'; SFX.ui(); return;
+    }
+    if (state === 'build' && (k === 'escape' || k === 'b')) { state = 'play'; SFX.ui(); return; }
     if (state === 'challenge') {
       if (k === '1' || k === 'enter') return uiAction({ id: 'chaccept' });
       if (k === '2' || k === 'escape') return uiAction({ id: 'chdecline' });
@@ -727,11 +751,6 @@
       if (['profile', 'skills', 'skins', 'board', 'settings', 'charsel', 'guide', 'ach', 'perks'].includes(state)) return gotoMenu();
       return;
     }
-    // BUILD EKRANI: kosu sirasinda TAB ya da B. Kart/magaza ekranlari gibi duraklatir.
-    if ((k === 'tab' || k === 'b') && (state === 'play' || state === 'build')) {
-      state = state === 'build' ? 'play' : 'build'; SFX.ui(); return;
-    }
-    if (state === 'build' && k === 'escape') { state = 'play'; SFX.ui(); return; }
     if (state === 'play') {
       if (k === 'q') return useSkill(0);
       if (k === 'e') return useSkill(1);
@@ -836,6 +855,7 @@
         return;
       // GORUNUM ekrani PROFIL uzerinden aciliyor; 'Geri' menuye degil profile donmeli.
       case 'buildclose': state = 'play'; SFX.ui(); return;
+      case 'buildopen': if (state === 'play') { state = 'build'; SFX.ui(); } return;
       case 'menu': if (state === 'skins' && skinsFrom === 'profile') { state = 'profile'; return; } return gotoMenu();
       case 'fs': try { const c2 = document.getElementById('game'); if (c2.requestFullscreen) c2.requestFullscreen(); } catch (e) {} return;
       case 'retry': return startGame();
@@ -994,6 +1014,8 @@
     hordeT = 90; hordeCount = 0; resumeCount = 0;
     noHitT = 0; damageTaken = 0; goldFromKills = 0; skillUses = 0; bossesKilled = 0;
     runBuffs = {}; merchants = []; merchantT = 55; shopItems = []; rerolls = 0; itemSkips = 0; itemDropCd = 0;
+    shopBought = {};
+    gucDusCd = 0; kalpDusCd = 0; altinDusCd = 0;
     challenges = []; challengeShown = {}; challengeMul = 1; banished = {}; banishLeft = 2;
     flash = 0; bannerT = 0; introduced = {}; milestoneShown = {}; treasureT = 60; phaseShown = {};
     bossCount = 0; nextBossAt = 120; shotCount = 0; pulseT = 0;
@@ -1076,8 +1098,17 @@
     e.hitT = 0;                                       // can barı görünürlüğü için son vuruluş
     if (e.ghostly) e.fade = 1;                        // vurulunca hayalet bir an daha saydamlaşır
     if (!noNum) addDmg(e.x, e.y, total, isCrit ? '#ff5a4a' : noHitTier() >= 2 ? '#ffd700' : undefined, isCrit);
+    // CAN CALMA TAVANI. Kilic/nova gibi ALAN saldirilari tek karede 150 dusmana
+    // birden vuruyor; can calma her vurustan ayri ayri islenince saniyede
+    // ~30.000 can geri geliyordu ve oyuncu tam anlamiyla OLUMSUZ oluyordu
+    // (19. dakikada hicbir sey oyuncuya zarar veremiyor, kosu bitmiyordu).
+    // Artik saniyede en fazla azami canin %30u: can calma hala guclu ama sinirli.
     const ls = player.ls + 0.02 * itemLvl('blood');
-    if (ls > 0) player.hp = Math.min(player.maxHp, player.hp + total * ls);
+    if (ls > 0 && lsButce > 0) {
+      const iyi = Math.min(total * ls, lsButce);
+      lsButce -= iyi;
+      player.hp = Math.min(player.maxHp, player.hp + iyi);
+    }
   }
   function addDmg(x, y, v, c, big) {
     if (!meta.settings.dmgnum || dmgNums.length > 24) return;
@@ -1273,7 +1304,11 @@
   //   hayalet      dk8 2.600 · dk13 5.900 · dk16 10.700 · dk20 20.400 · dk30 61.000
   //   kara hayalet dk13 17.700 · dk20 61.000 · dk30 183.000
   const hayaletDk = () => Math.max(0, time - WRAITH_AT) / 60;
-  const hayaletHpMul = () => { const d = hayaletDk(); return 1 + d * 0.05 + d * d * 0.022; };
+  // PARABOLIK: kare terim 0.022 -> 0.10. Eski egride 19. dakikada carpan
+  // yalnizca 4.2 idi; oyuncunun gucu ayni surede daha hizli buyudugu icin
+  // kesim hizi hic dusmuyor ve hicbir hayalet oyuncuya YAKLASAMIYORDU.
+  //   dk 9  1.20   dk 12  2.00   dk 15  6.60   dk 19  14.2   dk 25  30.6
+  const hayaletHpMul = () => { const d = hayaletDk(); return 1 + d * 0.10 + d * d * 0.10; };
   function pickType() {
     const r = Math.random(), t = time;
     // 10dk SONRASI: hayaletler sahneye çıkar ve BASKIN tip olur (boss artık gelmiyor).
@@ -1282,6 +1317,10 @@
     // ve diğer düşman tipleri hiç spawn olmaz (çeşitlilik ölür).
     // 10dk sonrasi HAYALET baskin tip: sahnenin buyuk cogunlugu hayalet olur ve
     // oran dakika bazinda tirmanir. 15dk'da KARA HAYALET devrali.
+    // 12. DAKIKADAN SONRA SADECE KARA HAYALET.
+    // Kullanici istegi: gec oyunda sahne tek bir tehdide odaklansin. Yan
+    // urunu performans: tek sprite, tek boyut, tek davranis.
+    if (t >= REAPER_AT) return 'reaper';
     if (t >= WRAITH_AT) {
       const dk = (t - WRAITH_AT) / 60;
       const pay = t >= REAPER_AT ? Math.min(0.92, 0.78 + dk * 0.012) : Math.min(0.80, 0.55 + dk * 0.05);
@@ -1328,13 +1367,16 @@
     // Süzülerek gelir, saydamdır, vurulduğunda kısa süre yarı-saydamlaşır.
     else if (t === 'wraith')     e = { type: t, x: p.x, y: p.y, r: 26, hp: 2200, speed: 42 + d * 0.2, dmg: 24, score: 400, xpv: 14, color: '#8fd8ff', ghostly: 1, fade: 0 };
     // KARA HAYALET (15dk+): aynı silüet, şeytani renk — hayaletin çok daha güçlü hâli.
-    else if (t === 'reaper')     e = { type: t, x: p.x, y: p.y, r: 32, hp: 6200, speed: 50 + d * 0.25, dmg: 36, score: 1100, xpv: 30, color: '#ff3a6a', ghostly: 1, fade: 0 };
+    else if (t === 'reaper')     e = { type: t, x: p.x, y: p.y, r: 32, hp: 6200, speed: 58 + d * 0.25, dmg: 36, score: 1100, xpv: 30, color: '#ff3a6a', ghostly: 1, fade: 0 };
     else                         e = { type: 'chaser', x: p.x, y: p.y, r: 11, hp: 22 + d * 1.3, speed: rand(72, 104) + d * 1.1, dmg: 10, score: 10, xpv: 1, color: '#6f9dff' };
     // SURVIVAL ölçekleme: zamanla üstel artan can+hasar → hiçbir build sonsuza dek ölümsüz olamaz
     const m = menace();
     e.hp = e.hp * D.ehp * (e.ghostly ? hayaletHpMul() : hpMul()); e.dmg = e.dmg * D.edmg * dmgMul();
     // geç oyunda düşmanlar HIZLANIR — kaçış giderek imkansızlaşır (ölüm kaçınılmaz olsun)
-    e.speed *= Math.min(3.4, Math.pow(m, 0.19));
+    // HIZ TAVANI 3.4 -> 4.6, us 0.19 -> 0.21. Gec oyunda kacis daha zor olsun.
+    // Tavan 4.6 -> 8, us 0.21 -> 0.24. Tam hiz build i olan oyuncu (~580 px/sn)
+    // disinda herkes gec oyunda yakalanir; kacmak artik bir SECIM.
+    e.speed *= Math.min(8, Math.pow(m, 0.24));
     e.maxHp = e.hp; e.ocd = 0; e.ph = rand(0, TAU); e.rot = rand(0, TAU); e.ang = 0;
     e.rFull = e.r; e.spawnT = 0.35;                  // belirme animasyonu
     if (OMUR) e.dogum = time;                        // denge ölçümü (varsayılan kapalı)
@@ -1388,6 +1430,21 @@
   const ITEM_SKIP_MAX = 3;
   // Item düşüşleri arasındaki ZORUNLU bekleme. 10dk sonrası hayaletler yığınla
   // ölünce saniyede 5-10 item düşüyor, oyuncu ne aldığını göremiyordu.
+  // ---- GANIMET SOGUTMALARI ------------------------------------------------
+  // Dusus oranlari OLUM BASINA idi. Olumcul evrede saniyede ~25 hayalet olunce
+  // %7 guc sansi saniyede ~1.75 guc demekti: ekrana saniyede 5-10 miknatis
+  // yagiyordu (kullanici sikayeti). Artik ZAMAN tabanli: bir guc dustukten
+  // sonra belirli bir sure yenisi dusmez, yani odul KESIM SAYISINDAN degil
+  // NADIRLIKTEN geliyor. Heykel/boss/hazine gibi HAK EDILMIS kaynaklar muaf.
+  const gucDusHazir = () => gucDusCd <= 0;
+  const gucDusIsaretle = () => { gucDusCd = time >= WRAITH_AT ? 26 : 13; };
+  // ALTIN DA ZAMAN TABANLI. Olculdu: 13. dakikadan sonra saniyede ~30 kara
+  // hayalet oluyor ve %22 sansla 2 yigin dusuyordu -> DAKIKADA 4.400 altin,
+  // 20 dakikalik kosuda 43.000. Artik kesim SAYISI degil GECEN SURE belirliyor.
+  const altinDusHazir = () => altinDusCd <= 0;
+  const altinDusIsaretle = () => { altinDusCd = time >= WRAITH_AT ? 1.5 : 0.8; };
+  const kalpDusHazir = () => kalpDusCd <= 0;
+  const kalpDusIsaretle = () => { kalpDusCd = time >= WRAITH_AT ? 5 : 3; };
   function canDropItem() { return itemDropCd <= 0; }
   function markItemDrop() { itemDropCd = time >= WRAITH_AT ? 22 : 6; }
   function rollItem() {
@@ -1461,7 +1518,10 @@
     powerups.push({ x, y, kind, ph: 0, ttl: 16 });
   }
   function triggerMagnet() {
-    magnetAllT = 3.5; flash = 1; hitStop = Math.max(hitStop, 0.18); addShake(9);
+    // SARSINTI YOK. Miknatis olumcul evrede saniyede birkac kez toplaniyor ve
+    // her seferinde ekran sarsilip agir cekime giriyordu: oyun kasiyor gibi
+    // hissettiriyordu. Etki artik yalnizca kisa bir parlama.
+    magnetAllT = 3.5; flash = Math.max(flash, 0.3);
     pOut();
     pIn('kozler');
     if (dm(32)) for (const m of motes) { const a = Math.atan2(player.y - m.y, player.x - m.x); m.vx = Math.cos(a) * 900; m.vy = Math.sin(a) * 900; }
@@ -1486,29 +1546,30 @@
       // Hayaletler olumcul evrenin BASKIN dusmani: saniyede birkaci oluyor.
       // Eski oranlarla ekran surekli ganimet yagiyordu (her guc alimi ayrica
       // sarsinti + flash demek). Oranlar buna gore dusuruldu.
-      if (hearts.length < DROP_CAP.heart && Math.random() < (e.type === 'reaper' ? 0.30 : 0.10)) hearts.push({ x: e.x, y: e.y, ph: 0 });
+      if (kalpDusHazir() && hearts.length < DROP_CAP.heart && Math.random() < (e.type === 'reaper' ? 0.55 : 0.30)) { hearts.push({ x: e.x, y: e.y, ph: 0 }); kalpDusIsaretle(); }
       // ALTIN ARTIK ŞANSA BAĞLI. Her hayalet garanti 2 (kara hayalet 5) yığın
       // düşürüyordu; ölümcül evrede saniyede ~25 hayalet ölünce bu, saniyede
       // ~375 altın demekti — tek koşuda 80.000+ birikiyor ve hem tüccar hem
       // kalıcı güçler anlamsızlaşıyordu. Kara hayalet hâlâ belirgin şekilde
       // daha cömert; ödül hissi ölüm SAYISINDAN değil, NADİRLİKTEN geliyor.
-      if (Math.random() < (e.type === 'reaper' ? 0.22 : 0.09)) {
+      if (altinDusHazir() && Math.random() < 0.6) {
+        altinDusIsaretle();
         const yigin = e.type === 'reaper' ? 2 : 1;
         for (let k = 0; k < yigin; k++) addGold(e.x + rand(-30, 30), e.y + rand(-30, 30), 3 + Math.floor(rand(0, 4)), rand(0, TAU));
       }
-      if (Math.random() < 0.07 * luck) dropPower(e.x + rand(-20, 20), e.y);
+      if (gucDusHazir() && Math.random() < 0.5 * luck) { dropPower(e.x + rand(-20, 20), e.y); gucDusIsaretle(); }
       if (Math.random() < (e.type === 'reaper' ? 0.10 : 0.03) * luck) dropItemAt(e.x, e.y);
       return;
     }
     const big = e.type === 'brute' || e.type === 'elite' || e.type === 'juggernaut';
     if (big) {
-      if (r < 0.12) hearts.push({ x: e.x, y: e.y, ph: 0 });
+      if (r < 0.12 && kalpDusHazir()) { hearts.push({ x: e.x, y: e.y, ph: 0 }); kalpDusIsaretle(); }
       else if (r < 0.26) addGold(e.x, e.y, 8 + Math.floor(rand(0, 8)));
-      if (Math.random() < 0.012 * luck) dropPower(e.x, e.y);              // NADİR powerup
+      if (gucDusHazir() && Math.random() < 0.10 * luck) { dropPower(e.x, e.y); gucDusIsaretle(); }
       if (e.type === 'elite' && Math.random() < 0.18) dropItemAt(e.x, e.y);
     } else {
       if (r < 0.03) addGold(e.x, e.y, 3 + Math.floor(rand(0, 4)));
-      if (Math.random() < 0.002 * luck) dropPower(e.x, e.y);             // çok NADİR powerup
+      if (gucDusHazir() && Math.random() < 0.02 * luck) { dropPower(e.x, e.y); gucDusIsaretle(); }
     }
   }
   function pickupItem(id) {
@@ -1584,6 +1645,7 @@
     if (!it || it.sold || state !== 'shop') return;
     if (goldRun < it.cost) { SFX.deny(); toast('Not enough gold (' + it.cost + ' needed)'); return; }
     goldRun -= it.cost; it.buy(); it.sold = true;
+    shopBought[it.id] = (shopBought[it.id] || 0) + 1;
     addParticles(player.x, player.y, it.color, 20, 240);
     toast(tr(it.name) + ' purchased!', true); SFX.buy();
     // seviye atladıysa (level item) upgrade ekranını sonraya bırakma — mağazadan çıkınca işlenecek
@@ -2050,7 +2112,9 @@
   // ama getiri azalarak artar.
   //   koşu altını 2.000 → ~405     15.000 → ~1.400     100.000 → ~4.270
   function runPayout(gr, sc) {
-    return Math.round(Math.pow(Math.max(0, gr), 0.62) * 3 + Math.pow(Math.max(0, sc), 0.42) * 2);
+    // Skor gec oyunda kombo yuzunden MILYONLARA cikiyor; 0.42 ussuyle tek
+    // basina 3.000 altin uretiyordu. Us dusuruldu, kosu altini agirlikli.
+    return Math.round(Math.pow(Math.max(0, gr), 0.62) * 3 + Math.pow(Math.max(0, sc), 0.36) * 2.2);
   }
   function endRun() {
     korGained = runPayout(goldRun, score);
@@ -2092,26 +2156,38 @@
   // Sınıf mermi kullanıyor mu? (kılıç/yumruk yakın dövüş → mermi kartları anlamsız, gösterilmez)
   const isRanged = () => player.atk !== 'sword' && player.atk !== 'punch';
   function pickChoices() {
-    // hazır evrimler öncelikli — ama sınıfa uymayanlar elenir (ör. kılıçta 'Çatal Alev' evrimi olmaz)
+    // hazır evrimler öncelikli — ama sınıfa uymayanlar elenir
     const evos = EVOS.filter(e => !upLvls[e.id] && (upLvls[e.need] || 0) >= e.needLvl);
-    // genel kartlar: mermiye bağlı olanlar sadece menzilli sınıflarda
-    const avail = UPGRADES.filter(u => (upLvls[u.id] || 0) < u.max && (!u.ranged || isRanged()) && !banished[u.id]).slice();
-    // KARAKTERE ÖZEL kartlar (sadece o sınıfla oynarken) — havuza 2 kat şansla girsin
-    const mine = CHAR_UPGRADES.filter(u => u.char === meta.selChar && (upLvls[u.id] || 0) < u.max && !banished[u.id]);
-    for (const u of mine) { avail.push(u); avail.push(u); }
-    for (const it of runItems) {                     // item geliştirme kartları
-      if (it.lvl < 5) avail.push({
-        id: 'item_' + it.id, name: ITEM_DEFS[it.id].name, color: ITEM_DEFS[it.id].color,
-        max: 5, item: it.id,
-        desc: 'UPGRADE ITEM \u2014 ' + tr(ITEM_DEFS[it.id].desc),
-        apply() { it.lvl++; }
-      });
-    }
+    // SURGUN, HAVUZ DARALINCA KALKAR.
+    // Gec oyunda cogu kart maxlaniyor ve elde 1-2 secenek kaliyor; surgun
+    // edilenler kalici olarak elenince oyuncunun gelistirecek hicbir seyi
+    // kalmiyordu. Once surgunlere saygi duyulur; secenek UCTEN AZ kaliyorsa
+    // yasak kalkar ve o kartlar yeniden gorunur (havuzu yeniden kurmak
+    // gerekiyor cunku surgun filtresi listenin tamamina uygulaniyor).
+    const havuzKur = (surgunUygula) => {
+      const yasak = id => surgunUygula && banished[id];
+      const a = UPGRADES.filter(u => (upLvls[u.id] || 0) < u.max && (!u.ranged || isRanged()) && !yasak(u.id)).slice();
+      const mine = CHAR_UPGRADES.filter(u => u.char === meta.selChar && (upLvls[u.id] || 0) < u.max && !yasak(u.id));
+      for (const u of mine) { a.push(u); a.push(u); }   // sinif kartlari iki kat sansli
+      for (const it of runItems) {
+        if (it.lvl < 5) a.push({
+          id: 'item_' + it.id, name: ITEM_DEFS[it.id].name, color: ITEM_DEFS[it.id].color,
+          max: 5, item: it.id,
+          desc: 'UPGRADE ITEM — ' + tr(ITEM_DEFS[it.id].desc),
+          apply() { it.lvl++; }
+        });
+      }
+      return a;
+    };
+    let avail = havuzKur(true);
+    const benzersiz = (dizi) => {
+      const seen = new Set(), uniq = [];
+      for (const u of dizi) { if (seen.has(u.id)) continue; seen.add(u.id); uniq.push(u); }
+      return uniq;
+    };
+    if (evos.length + benzersiz(avail).length < 3) avail = havuzKur(false);
     for (let i = avail.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [avail[i], avail[j]] = [avail[j], avail[i]]; }
-    // aynı kart iki kez çıkmasın (mine 2 kez eklendiği için)
-    const seen = new Set(), uniq = [];
-    for (const u of avail) { if (seen.has(u.id)) continue; seen.add(u.id); uniq.push(u); }
-    const out = evos.slice(0, 1).concat(uniq);        // en fazla 1 evrim + kalanlar
+    const out = evos.slice(0, 1).concat(benzersiz(avail));   // en fazla 1 evrim + kalanlar
     return out.slice(0, 3);
   }
   // her 5 seviyede kilometre taşı ödülü (net ilerleme hissi)
@@ -2129,9 +2205,9 @@
     xpNext = Math.floor(5 + level * 4 + level * level * 0.11);
     player.hp = Math.min(player.maxHp, player.hp + 8);
     addParticles(player.x, player.y, '#ffe9a8', 26, 270);
-    addShake(4); SFX.lvl();
+    addShake(2); SFX.lvl();   // gec oyunda saniyede birkac seviye atlaniyor
     // kilometre taşı
-    const ms = MILESTONES[level] || (level > 25 && level % 5 === 0 ? { txt: 'LEVEL ' + level + ' \u2014 Permanent 12% damage + full heal', col: '#ffd700', apply() { runBuffs.dmg = (runBuffs.dmg || 0) + 0.12; player.hp = player.maxHp; } } : null);
+    const ms = MILESTONES[level] || (level > 25 && level % 5 === 0 ? { txt: 'LEVEL ' + level + ' \u2014 Permanent 5% damage + full heal', col: '#ffd700', apply() { runBuffs.dmg = (runBuffs.dmg || 0) + 0.05; player.hp = player.maxHp; } } : null);
     // ÖNEK ÇEVİRİYİ BOZUYORDU: '★ ' + metin birleşimi tablodaki anahtarla
     // eşleşmiyor, kelime-parçası yolu da 6 kelimeden uzun dizelerde çalışmıyor.
     // Sonuç: Türkçe seçiliyken kilometre taşı pankartı İngilizce çıkıyordu.
@@ -2144,7 +2220,7 @@
       // seviye bosa gitmesin diye kalici odul verilir.
       player.hp = Math.min(player.maxHp, player.hp + 30);
       runBuffs.dmg = (runBuffs.dmg || 0) + 0.06;
-      goldRun += 6;   // her seviye 40 altin, maxlanmis build'de saniyede ~87 altin demekti
+      goldRun += 3;   // gec oyunda saniyede birkac seviye atlaniyor
       state = 'play';
       // METIN KODLA UYUSMUYORDU: "+40 gold" yaziyordu ama verilen 6 altin.
       showBanner('\u2605 ALL UPGRADES MAXED \u2014 +6% damage, +6 gold', '#ffd700');
@@ -2196,7 +2272,9 @@
   // geliyor — oyuncu kaç düşman olduğunu, nereden geldiklerini göremiyor.
   // Zayıf bir itme kuvveti onları yayar; yönelme baskın kaldığı için sürü hissi
   // bozulmaz. Izgara sayesinde maliyet O(n): her düşman yalnızca komşu hücrelere bakar.
-  const AYIR_HUCRE = 44;
+  // Hucre en buyuk govdeye gore: 12. dakikadan sonra sahnenin tamami r=32
+  // kara hayalet oluyor ve 44 px hucrede komsular kacip yigilma geri geliyordu.
+  const AYIR_HUCRE = 60;
   const ayirIzgara = new Map();
   function ayirDusmanlar(dt) {
     if (enemies.length < 2) return;
@@ -2214,19 +2292,25 @@
     // fazla KAP piksel açılarak çözülüyor; sürü oyuncunun etrafında halka olur.
     // KAP, dusman hiziyla orantili olmali: hiz tavani 2.6→3.4 katina cikinca
     // 3 px/kare (=180 px/sn) yetersiz kaldi ve yigilma geri geldi.
-    const KAP = 5;
+    // KAP dusman hiziyla orantili olmali. Hiz tavani 4.6ya cikinca 5 px/kare
+    // (=300 px/sn) bindirmeyi cozmeye yetmiyordu: hepsi ayni noktada eriyordu.
+    const KAP = 10;
     for (const e of enemies) {
       if (e.boss || e.type === 'statue' || e.type === 'treasure' || e.spawnT > 0) continue;
       const cx = (e.x / AYIR_HUCRE) | 0, cy = (e.y / AYIR_HUCRE) | 0;
       let dx = 0, dy = 0, n = 0;
-      for (let ox = -1; ox <= 1 && n < 6; ox++) for (let oy = -1; oy <= 1 && n < 6; oy++) {
+      for (let ox = -1; ox <= 1 && n < 10; ox++) for (let oy = -1; oy <= 1 && n < 10; oy++) {
         const a = ayirIzgara.get((cx + ox) * 4096 + (cy + oy));
         if (!a) continue;
         for (const o of a) {
           if (o === e) continue;
           const vx = e.x - o.x, vy = e.y - o.y;
           const d2 = vx * vx + vy * vy;
-          const min = (e.r + o.r) * 0.72;
+          // AYRISMA MESAFESI GORSEL BOYUTA GORE. Carpisma yaricapi 26 iken
+          // sprite 88 px genisliginde ciziliyor: 0.72 carpani ile sprite lar
+          // ust uste binip tek bir leke gibi goruluyordu. 0.95 ile sahne
+          // okunur kaliyor ama sürü hala oyuncuya ulasabiliyor.
+          const min = (e.r + o.r) * 0.95;
           if (d2 >= min * min) continue;
           // tam üst üste duranlar: her düşmanın kendi sabit fazına doğru itilir
           if (d2 < 0.01) { dx += Math.cos(e.ph); dy += Math.sin(e.ph); n++; }
@@ -2234,7 +2318,7 @@
             const d = Math.sqrt(d2), it = (min - d) * 0.5;
             dx += (vx / d) * it; dy += (vy / d) * it; n++;
           }
-          if (n >= 6) break;                         // maliyet tavanı: yoğun yığında erken çık
+          if (n >= 10) break;                        // maliyet tavanı: yoğun yığında erken çık
         }
       }
       if (!n) continue;
@@ -2266,6 +2350,10 @@
     while (motes.length > 180) { xp += motes[0].val; motes.shift(); }   // fazlası oto-toplanır (XP kaybı yok)
 
     if (itemDropCd > 0) itemDropCd -= dt;
+    lsButce = player.maxHp * 0.30 * dt;          // saniyede azami canin %30u
+    if (gucDusCd > 0) gucDusCd -= dt;
+    if (altinDusCd > 0) altinDusCd -= dt;
+    if (kalpDusCd > 0) kalpDusCd -= dt;
     if (bigFxT > 0) bigFxT -= dt;
     if (powerFxT > 0) powerFxT -= dt;
     // L BASILI TUT → koşuyu bırak, ana menüye dön (1.2 sn; yanlışlıkla basmayı önler)
@@ -2457,7 +2545,11 @@
         // ctx.arc() negatif r ile IndexSizeError fırlatıp oyun döngüsünü kırıyor (donma bug'ıydı).
         if (player.novaEvo) novas.push({ cx: player.x, cy: player.y, r: 12, delay: 0.13, max: 300, dmg: 40, hits: new Set(), knock: 40 });
         ring(player.x, player.y, (240 + 40 * player.novaLvl) * mx2, '#c9a7ff', 5, 900);   // nova şok halkası (VFX)
-        addShake(4); SFX.nova();
+        // SARSINTI YOK: pasif nova en yuksek seviyede SANIYEDE BIR patliyor.
+        // Her patlamada ekrani sarsmak surekli bir titremeye donusuyor ve
+        // oyuncuya "oyun kasiyor" diye hissettiriyordu (Supernova sikayeti).
+        // Sarsinti oyuncunun KENDI bastigi sok dalgasi yetenegine ozel kaldi.
+        SFX.nova();
       }
     }
     for (let i = novas.length - 1; i >= 0; i--) {
@@ -2728,7 +2820,7 @@
         // 10dk sonrası baskın düşman hayalet ve hepsi "iri", saniyede birkaçı
         // ölüyordu; hitStop hiç bitmeyip oyun sürekli %15 hızda kalıyor ve ekran
         // durmadan sarsılıyordu (oyuncuya "kasma" olarak geliyordu).
-        if (big && bigFxHazir()) { addShake(3); hitStop = Math.max(hitStop, 0.11); ring(e.x, e.y, e.r * 4, '#fff3d6', 4, 700); }
+        if (big && bigFxHazir()) { addShake(2); hitStop = Math.max(hitStop, 0.06); ring(e.x, e.y, e.r * 4, '#fff3d6', 4, 700); }
         else if (!big && enemies.length < 70) ring(e.x, e.y, e.r * 2.4, e.color, 2, 520);                          // normal ölümde küçük halka (yoğunlukta kapalı)
         // bölünen düşman: iki küçük çocuk (özellik 7)
         if (e.type === 'splitter' && (e.gen || 0) < 1) {
@@ -2844,7 +2936,8 @@
         def.apply();
         // Pes pese guc alinca ekran titriyordu; sarsinti/flash sogutmali.
       showBanner(def.banner, def.color);
-      if (powerFxT <= 0) { flash = Math.max(flash, 0.5); addShake(6); powerFxT = 1.6; }
+      // Guc alimi da ayni sebeple yumusatildi: sarsinti 6 -> 2, flash 0.5 -> 0.22.
+      if (powerFxT <= 0) { flash = Math.max(flash, 0.22); addShake(2); powerFxT = 1.6; }
         if (pu.kind !== 'magnet') SFX.milestone();
         addParticles(player.x, player.y, def.color, 18, 220);
       }
@@ -4452,9 +4545,14 @@
       if (!(n.r > 0) || n.delay > 0) continue;            // negatif/başlamamış dalga çizilmez (arc hata verir)
       const fade = clamp(1 - n.r / n.max, 0, 1);
       ctx.strokeStyle = '#c9a7ff';
-      for (let k = 0; k < 3; k++) {
-        ctx.globalAlpha = fade * 0.30 * (1 - k * 0.28);
-        ctx.lineWidth = 5 + k * 7;
+      // DOLGU MALIYETI: uc bant ve 19 px kalinlik demek, 600 px yaricapli bir
+      // Supernova dalgasinda kare basina ~215.000 piksel boyamak demekti
+      // (kullanici: "Supernova acikken kasiyor"). Iki bant ve yaricapa gore
+      // incelen kalinlik: gorunum ayni kaliyor, boyanan alan ucte bire iniyor.
+      const kal = Math.max(3, 14 - n.r / 60);
+      for (let k = 0; k < 2; k++) {
+        ctx.globalAlpha = fade * 0.34 * (1 - k * 0.45);
+        ctx.lineWidth = kal * (k === 0 ? 1 : 2.2);
         ctx.beginPath(); ctx.arc(n.cx, n.cy, n.r, 0, TAU); ctx.stroke();
       }
       ctx.globalAlpha = 1;
@@ -4463,11 +4561,10 @@
     for (const rr of rings) {
       const a = clamp(rr.life, 0, 1);
       ctx.strokeStyle = rr.color;
-      for (let k = 0; k < 2; k++) {                       // yumuşak bant (sert çizgi değil)
-        ctx.globalAlpha = a * a * (k === 0 ? 0.85 : 0.30);
-        ctx.lineWidth = rr.w * a * (k === 0 ? 1 : 2.6);
-        ctx.beginPath(); ctx.arc(rr.x, rr.y, rr.r, 0, TAU); ctx.stroke();
-      }
+      // Ayni sebeple: iki bant yerine tek bant.
+      ctx.globalAlpha = a * a * 0.85;
+      ctx.lineWidth = Math.max(1.5, rr.w * a);
+      ctx.beginPath(); ctx.arc(rr.x, rr.y, rr.r, 0, TAU); ctx.stroke();
       ctx.globalAlpha = 1;
     }
     // kılıç savurma yayı (parlayan hilal — savurma anında)
@@ -4675,7 +4772,11 @@
   // panel() cagrilmadan ONCE panel genisligini bilmek gerekiyor (sutun sayisi)
   const pwTahmin = () => Math.min(880, W - 60);
   const PANEL_MAX = 620;
-  function panel(title, maxH) {
+  // geriId: sol ustteki '← Geri' tusunun aksiyonu. Varsayilan MENUYE doner.
+  // BUILD ekrani kosunun ICINDE aciliyor: orada 'menu' aksiyonu koseden bir
+  // tikla 15 dakikalik kosuyu bitiriyordu (kullanici sikayeti). O ekran kendi
+  // kapatma aksiyonunu veriyor.
+  function panel(title, maxH, geriId) {
     const pw = Math.min(880, W - 60), ph = Math.min(H - 150, maxH || PANEL_MAX), px = (W - pw) / 2, py = 84;
     // Çizilen son çerçeve: yerleşim testi "her düğme panelin İÇİNDE mi" diye
     // buna bakıyor. Panel yüksekliği hem ekrana hem maxH'a bağlı olduğu için
@@ -4691,7 +4792,7 @@
     lg.addColorStop(0, 'rgba(56,182,255,0)'); lg.addColorStop(0.5, THEME.acc1); lg.addColorStop(1, 'rgba(67,255,164,0)');
     ctx.fillStyle = lg; ctx.fillRect(W / 2 - tw, py + 50, tw * 2, 2);
     ctx.textAlign = 'left';
-    button(px + 16, py + 14, 84, 34, '\u2190 Back', 'menu');
+    button(px + 16, py + 14, 84, 34, '\u2190 Back', geriId || 'menu');
     ctx.textAlign = 'right'; ctx.font = '15px ' + HF; ctx.fillStyle = '#ffd700';
     ctx.fillText(meta.gold + ' Gold', px + pw - 22, py + 38);
     ctx.textAlign = 'left';
@@ -5011,22 +5112,25 @@
     // Kosu arkada cizili: uzerine karartma koy ki panel okunsun (magaza ile ayni).
     ctx.fillStyle = 'rgba(5,6,10,0.78)'; ctx.fillRect(0, 0, W, H);
     const kartlar = buildKartlari();
-    // Panel EN UZUN SUTUNA gore boyutlanir. Eskiden taban 10 kart varsayiyordu:
-    // kosunun basinda 3-4 kartla altta 250 piksellik bos cerceve kaliyordu.
-    // Uc sutunun yuksekligi ayri ayri tahmin edilip en buyugu aliniyor.
+    // ---- DORT SUTUN --------------------------------------------------------
+    // Uc sutunlu duzende 21 kartin ancak 12'si siginca altina '+9' yaziliyordu:
+    // oyuncu neye sahip oldugunu goremiyordu ki ekranin tek amaci buydu.
+    // Kartlar artik IKI sutuna bolunuyor ve hepsi ayni anda goruluyor.
+    //   1: istatistikler   2-3: kartlar   4: itemler + yetenekler + magaza
+    const magaza = Object.keys(shopBought || {});
     const statAdet = (isRanged() ? 12 : 10);
-    const statYuk = 26 + statAdet * 21;
-    const kartYuk = 24 + kartlar.length * 30;
-    // item basi: ad satiri (22) + tek satir aciklama (13) + bosluk (12);
-    // altta YETENEKLER basligi (30) + iki yuva (48)
-    const itemYuk = 24 + Math.max(runItems.length, 1) * 47 + 78;
-    const { px, py, pw, ph } = panel('BUILD', clamp(96 + Math.max(statYuk, kartYuk, itemYuk) + 58, 400, 560));
+    const kartSatir = Math.ceil(kartlar.length / 2);
+    const sagYuk = 22 + Math.max(runItems.length, 1) * 46 + 34 + 2 * 22 + (magaza.length ? 30 + magaza.length * 20 : 0);
+    const govde = Math.max(26 + statAdet * 21, 22 + kartSatir * 26, sagYuk);
+    const { px, py, pw, ph } = panel('BUILD', clamp(96 + govde + 58, 400, 560), 'buildclose');
+
     ctx.textAlign = 'center'; ctx.fillStyle = '#b9b2a8'; ctx.font = '500 12px system-ui';
     ctx.fillText(tr(charDef().name) + '  \u00B7  ' + tr('LEVEL') + ' ' + level + '  \u00B7  ' + fmtTime(time), W / 2, py + 66);
     ctx.textAlign = 'left';
 
-    const colW = (pw - 116) / 3, x1 = px + 34, x2 = x1 + colW + 24, x3 = x2 + colW + 24;
-    const basY = py + 96, sinir = py + ph - 62;
+    const ic = pw - 68, ara = 18, colW = (ic - ara * 3) / 4;
+    const x1 = px + 34, x2 = x1 + colW + ara, x3 = x2 + colW + ara, x4 = x3 + colW + ara;
+    const basY = py + 96, sinir = py + ph - 56;
 
     // ---- SUTUN 1: ISTATISTIKLER
     altBaslik(tr('STATS'), x1, basY, colW, '#ffb347');
@@ -5054,82 +5158,112 @@
       y += 21;
     }
 
-    // ---- SUTUN 2: KARTLAR
-    altBaslik(tr('CARDS') + '  ' + kartlar.length, x2, basY, colW, '#7bffce');
-    y = basY + 24;
+    // ---- SUTUN 2-3: KARTLAR (hepsi)
+    altBaslik(tr('CARDS') + '  ' + kartlar.length, x2, basY, colW * 2 + ara, '#7bffce');
     for (let i = 0; i < kartlar.length; i++) {
       const k = kartlar[i];
-      if (y + 30 > sinir) {
-        ctx.fillStyle = '#7f93b8'; ctx.font = '600 11px system-ui';
-        ctx.fillText('+' + (kartlar.length - i), x2 + 28, y + 9);
-        break;
-      }
+      const sut = i < kartSatir ? x2 : x3;
+      const ky = basY + 24 + (i % kartSatir) * 26;
+      if (ky + 12 > sinir) continue;                 // panel yuksekligi zaten sayiya gore
       const maxta = k.lvl >= k.max;
-      // IKON: kart secim ekraniyla AYNI PNG. Renk noktasi hangi kart oldugunu
-      // anlatmiyordu; oyuncu ikonu zaten karttan taniyor.
       const ikon = k.u.item || ICON_ALIAS[k.u.id] || k.u.id;
-      if (!drawSpriteIcon(ikon, x2 + 11, y + 6, 10, null)) {
+      if (!drawSpriteIcon(ikon, sut + 9, ky + 4, 9, null)) {
         ctx.fillStyle = k.u.color; ctx.globalAlpha = 0.9;
-        ctx.beginPath(); ctx.arc(x2 + 11, y + 6, 5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(sut + 9, ky + 4, 4, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
       }
       ctx.fillStyle = k.evo ? '#ffd700' : maxta ? '#ffe9a8' : '#eaf1ff';
-      ctx.font = '600 12px system-ui';
-      ctx.fillText(k.u.name, x2 + 28, y + 9);
+      ctx.font = '600 11px system-ui';
+      ctx.fillText(k.u.name, sut + 24, ky + 8);
       ctx.textAlign = 'right';
       ctx.fillStyle = k.evo || maxta ? '#ffd700' : '#7f93b8';
-      ctx.font = '600 11px system-ui';
-      ctx.fillText(k.evo ? tr('EVO') : k.lvl + '/' + k.max, x2 + colW, y + 9);
+      ctx.font = '600 10px system-ui';
+      ctx.fillText(k.evo ? tr('EVO') : k.lvl + '/' + k.max, sut + colW, ky + 8);
       ctx.textAlign = 'left';
-      ctx.fillStyle = 'rgba(255,255,255,0.07)'; roundRect(x2 + 28, y + 15, colW - 28, 3, 1.5); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.07)'; roundRect(sut + 24, ky + 13, colW - 24, 2.5, 1.2); ctx.fill();
       ctx.fillStyle = k.u.color; ctx.globalAlpha = 0.85;
-      roundRect(x2 + 28, y + 15, (colW - 28) * (k.lvl / k.max), 3, 1.5); ctx.fill(); ctx.globalAlpha = 1;
-      y += 30;
+      roundRect(sut + 24, ky + 13, (colW - 24) * (k.lvl / k.max), 2.5, 1.2); ctx.fill(); ctx.globalAlpha = 1;
+    }
+    if (!kartlar.length) {
+      ctx.fillStyle = '#5a6b8c'; ctx.font = '400 11px system-ui';
+      ctx.fillText(tr('No items yet.'), x2, basY + 32);
     }
 
-    // ---- SUTUN 3: ITEMLER + YETENEKLER
-    altBaslik(tr('ITEMS') + '  ' + runItems.length + '/3', x3, basY, colW, '#bfe4ff');
-    y = basY + 24;
+    // ---- SUTUN 4: ITEMLER + YETENEKLER + MAGAZA
+    altBaslik(tr('ITEMS') + '  ' + runItems.length + '/3', x4, basY, colW, '#bfe4ff');
+    y = basY + 22;
     if (!runItems.length) {
       ctx.fillStyle = '#5a6b8c'; ctx.font = '400 11px system-ui';
-      ctx.fillText(tr('No items yet.'), x3, y + 8); y += 22;
+      ctx.fillText(tr('No items yet.'), x4, y + 10); y += 24;
     }
     for (const it of runItems) {
       const d = ITEM_DEFS[it.id];
-      if (!drawItemIcon(it.id, x3 + 11, y + 6, 10)) {
+      // ITEM GORSELI: kart/magaza ekranlariyla ayni PNG.
+      if (!drawItemIcon(it.id, x4 + 11, y + 6, 10)) {
         ctx.fillStyle = d.color; ctx.globalAlpha = 0.9;
-        ctx.beginPath(); ctx.arc(x3 + 11, y + 6, 5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(x4 + 11, y + 6, 5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
       }
-      ctx.fillStyle = it.lvl >= 5 ? '#ffe9a8' : '#eaf1ff'; ctx.font = '600 12px system-ui';
-      ctx.fillText(d.name, x3 + 28, y + 9);
+      ctx.fillStyle = it.lvl >= 5 ? '#ffe9a8' : '#eaf1ff'; ctx.font = '600 11px system-ui';
+      ctx.fillText(d.name, x4 + 26, y + 9);
       ctx.textAlign = 'right';
-      ctx.fillStyle = it.lvl >= 5 ? '#ffd700' : '#7f93b8'; ctx.font = '600 11px system-ui';
-      ctx.fillText('Lv ' + it.lvl + '/5', x3 + colW, y + 9);
+      ctx.fillStyle = it.lvl >= 5 ? '#ffd700' : '#7f93b8'; ctx.font = '600 10px system-ui';
+      ctx.fillText('Lv ' + it.lvl + '/5', x4 + colW, y + 9);
       ctx.textAlign = 'left';
       ctx.fillStyle = '#8a8078'; ctx.font = '400 10px system-ui';
-      y = wrapText(d.desc, x3 + 28, y + 26, colW - 32, 13) + 12;
+      wrapFit(d.desc, x4 + 26, y + 24, colW - 26, 24, 10, 1.2);
+      y += 46;
     }
-    y += 6;
-    altBaslik(tr('ABILITIES'), x3, y, colW, '#c9a7ff');
-    y += 24;
+    y += 4;
+    altBaslik(tr('ABILITIES'), x4, y, colW, '#c9a7ff');
+    y += 22;
     for (let i = 0; i < 2; i++) {
       const sid = meta.loadout[i], d = sid && SKILL_DEFS[sid];
-      ctx.fillStyle = '#5a6b8c'; ctx.font = '700 11px system-ui';
-      ctx.fillText(i === 0 ? 'Q' : 'E', x3, y + 8);
+      // YETENEK GORSELI: HUD'daki ikonun aynisi.
+      if (d) {
+        ctx.globalCompositeOperation = 'lighter';
+        glow(x4 + 11, y + 3, 9, d.color, 0.4);
+        ctx.globalCompositeOperation = 'source-over';
+        if (!drawSpriteIcon(sid, x4 + 11, y + 3, 10, null)) drawSkillIcon(sid, x4 + 11, y + 3, 9, d.color);
+      }
+      ctx.fillStyle = '#5a6b8c'; ctx.font = '700 10px system-ui';
+      ctx.fillText(i === 0 ? 'Q' : 'E', x4 + 24, y + 7);
       if (!d) {
         ctx.fillStyle = '#5a6b8c'; ctx.font = '400 11px system-ui';
-        ctx.fillText(tr('empty'), x3 + 20, y + 8);
+        ctx.fillText(tr('empty'), x4 + 38, y + 7);
       } else {
-        ctx.fillStyle = d.color; ctx.font = '600 12px system-ui';
-        ctx.fillText(d.name, x3 + 20, y + 8);
+        ctx.fillStyle = d.color; ctx.font = '600 11px system-ui';
+        ctx.fillText(d.name, x4 + 38, y + 7);
         ctx.textAlign = 'right';
-        ctx.fillStyle = '#7f93b8'; ctx.font = '600 11px system-ui';
-        ctx.fillText(Math.round(d.cd) + 's', x3 + colW, y + 8);
+        ctx.fillStyle = '#7f93b8'; ctx.font = '600 10px system-ui';
+        ctx.fillText(Math.round(d.cd) + 's', x4 + colW, y + 7);
         ctx.textAlign = 'left';
       }
-      y += 24;
+      y += 22;
+    }
+    // ---- MAGAZADAN ALINANLAR: hicbir yerde gorunmuyordu.
+    if (magaza.length) {
+      y += 8;
+      altBaslik(tr('MERCHANT'), x4, y, colW, '#ffd700');
+      y += 20;
+      for (const id of magaza) {
+        const def = SHOP_POOL.find(s => s.id === id);
+        if (!def) continue;
+        if (!drawSpriteIcon(SHOP_ICON[id] || id, x4 + 9, y + 3, 8, null)) {
+          ctx.fillStyle = def.color; ctx.globalAlpha = 0.9;
+          ctx.beginPath(); ctx.arc(x4 + 9, y + 3, 4, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = '#eaf1ff'; ctx.font = '600 10px system-ui';
+        ctx.fillText(def.name, x4 + 22, y + 7);
+        if (shopBought[id] > 1) {
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#ffd700'; ctx.font = '600 10px system-ui';
+          ctx.fillText('\u00D7' + shopBought[id], x4 + colW, y + 7);
+          ctx.textAlign = 'left';
+        }
+        y += 20;
+      }
     }
 
-    button(W / 2 - 95, py + ph - 50, 190, 38, 'Continue  [Tab]', 'buildclose', null, '#ffb347');
+    button(W / 2 - 95, py + ph - 46, 190, 36, 'Continue  [Tab]', 'buildclose', null, '#ffb347');
   }
 
   function drawSkins() {
@@ -6147,6 +6281,39 @@
       ctx.textAlign = 'left';
     }
 
+    // ---- BUILD DUGMESI (sag alt) --------------------------------------------
+    // Ekranin varligi yalnizca Tab kisayoluyla biliniyordu; kimse tesadufen
+    // Tab a basmiyor. Gorunur, tiklanabilir bir giris.
+    {
+      const s = 44, bx = W - 18 - s, by = H - 78;
+      const hv = mx >= bx && mx <= bx + s && my >= by && my <= by + s;
+      ctx.fillStyle = hv ? 'rgba(52,40,26,0.96)' : 'rgba(22,18,15,0.9)';
+      roundRect(bx, by, s, s, 10); ctx.fill();
+      ctx.strokeStyle = '#ffb347'; ctx.globalAlpha = hv ? 1 : 0.45; ctx.lineWidth = 1.6;
+      roundRect(bx, by, s, s, 10); ctx.stroke(); ctx.globalAlpha = 1;
+      // uc kart silueti — build fikrini tek bakista anlatan en sade sekil
+      const cx3 = bx + s / 2, cy3 = by + s / 2 - 1;
+      for (let i2 = -1; i2 <= 1; i2++) {
+        ctx.save();
+        ctx.translate(cx3 + i2 * 7, cy3);
+        ctx.rotate(i2 * 0.22);
+        ctx.fillStyle = i2 === 0 ? (hv ? '#ffd27a' : '#c9b48a') : (hv ? '#8a7a5a' : '#6b5f4c');
+        roundRect(-6, -9, 12, 18, 2.5); ctx.fill();
+        ctx.restore();
+      }
+      ctx.textAlign = 'center'; ctx.fillStyle = hv ? '#ffd27a' : '#7f93b8'; ctx.font = '700 10px system-ui';
+      ctx.fillText('TAB', cx3, by + s + 12);
+      ctx.textAlign = 'left';
+      // Kosuda imlec gizli (cursor:none). Ustune gelince kucuk bir isik goster,
+      // yoksa tiklanabilir oldugu anlasilmiyor.
+      if (hv) {
+        ctx.globalCompositeOperation = 'lighter';
+        glow(mx, my, 4, '#ffe9a8', 0.9);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      uiButtons.push({ x: bx, y: by, w: s, h: s, id: 'buildopen' });
+    }
+
     // item barı (3 yuva)
     for (let i = 0; i < 3; i++) {
       const it = runItems[i];
@@ -6437,6 +6604,28 @@
     if (!frozen) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+
+  // ---- ARKA PLAN SEKMESI --------------------------------------------------
+  // Tarayici gorunmeyen sekmede requestAnimationFrame i durduruyor: oyuncu alt
+  // taba gecip donunce oyunu DONMUS buluyordu (kullanici sikayeti). Gorunmezken
+  // dongu bir zamanlayiciyla suruluyor ve GECEN GERCEK SURE yakalaniyor;
+  // cizim yapilmiyor (gorunmeyen sekmede bosa is).
+  // Yakalama 1 saniyeyle sinirli: uzun sure sekmeden ciktiktan sonra donunce
+  // oyun bir anda dakikalarca simule edip kilitlenmesin.
+  let arkaSon = 0;
+  try {
+    document.addEventListener('visibilitychange', () => { arkaSon = performance.now(); });
+    const arkaTimer = setInterval(() => {
+      if (frozen || !document.hidden) return;
+      const simdi = performance.now();
+      let kalan = Math.min(1, (simdi - arkaSon) / 1000);
+      arkaSon = simdi;
+      try { while (kalan > 0) { const adim = Math.min(kalan, 1 / 60); stepSim(adim); kalan -= adim; } }
+      catch (err) { lastErr = String(err && err.message || err); errCount++; }
+    }, 100);
+    // Node testleri: acik bir zamanlayici surec kapanmasini engelliyor.
+    if (arkaTimer && typeof arkaTimer.unref === 'function') arkaTimer.unref();
+  } catch (e) {}
 
   // Capture/debug hook — tooling can freeze rAF, step the sim deterministically
   // (even when the tab is hidden) and drive menus/skills.
@@ -6747,3 +6936,4 @@
     killType(t) { for (const e of enemies) if (e.type === t) e.hp = 0; }
   };
 })();
+

@@ -1159,7 +1159,10 @@ E.cheat.time(500);
 // 75) UYARLANABILIR KALITE: kademe yukselince tavan ve parcacik duser
 {
   const a = E.cheat.perfLevel(0), b = E.cheat.perfLevel(1), c = E.cheat.perfLevel(2);
-  check('kademe tavani dusuruyor', a.cap > b.cap && b.cap > c.cap, { a, b, c });
+  // Tavan 12. dakikadan sonra 100e KIRPILIYOR (sahne tamamen r=32 kara hayalet).
+  // O evrede kademe 0 ve 1 ayni tavani verir; onemli olan tavanin ARTMAMASI ve
+  // en dusuk kalitede GERCEKTEN dusmesi.
+  check('kademe tavani dusuruyor', a.cap >= b.cap && b.cap >= c.cap && c.cap < a.cap, { a, b, c });
   check('kademe parcacigi dusuruyor', a.part > b.part && b.part > c.part, { a, b, c });
   check('durum kademeyi bildiriyor', E.state().perfLevel === 2, E.state().perfLevel);
   E.cheat.perfLevel(0);

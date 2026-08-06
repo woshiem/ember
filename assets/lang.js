@@ -14,6 +14,8 @@
 // Bu isimler HICBIR dilde cevrilmez — karakter, boss ve dusman ozel adlari her
 // dilde ayni kalir (oyunun kimligi ve Steam/yayin tutarliligi icin).
 window.EMBER_KEEP_EN = [
+  // TUS ADI: WASD / Q / E gibi her dilde ayni kalir.
+  'TAB',
   'Ember', 'Archer', 'Blademaster', 'Brawler',
   'Medic', 'Player', 'AMETHYST GOLEM', 'THE GREAT EYE',
   'SHADE DEVOURER', 'CRYSTAL DRAGON', 'VOID MAELSTROM', 'Shade',
@@ -46,7 +48,7 @@ window.EMBER_WORDS = {
   ko: [
     ["★ ALL UPGRADES MAXED — +6% damage, +40 gold", "★ 모든 강화 최대 — 피해 +6%, 골드 +40"],
     [" = banish this card for the run (", " = 이 판에서 이 카드 추방 ("],
-    [" — Permanent 12% damage + full heal", " — 영구 피해 12% + 완전 회복"],
+    [" — Permanent 5% damage + full heal", " — 영구 피해 5% + 완전 회복"],
     [" will not appear again this run (", " 은(는) 이번 판에 다시 나오지 않습니다 ("],
     ["Skip — leave the new item, gain +25 gold", "건너뛰기 — 새 아이템을 두고 골드 +25"],
     ["Online! Your friend code: ", "온라인! 내 친구 코드: "],
@@ -119,7 +121,7 @@ window.EMBER_WORDS = {
   ja: [
     ["★ ALL UPGRADES MAXED — +6% damage, +40 gold", "★ 全強化が最大 — ダメージ +6%、+40 ゴールド"],
     [" = banish this card for the run (", " = このカードを今回のプレイから追放（"],
-    [" — Permanent 12% damage + full heal", " — 恒久12%ダメージ＋全回復"],
+    [" — Permanent 5% damage + full heal", " — 恒久5%ダメージ＋全回復"],
     [" will not appear again this run (", " は今回のプレイで再登場しません（"],
     ["Skip — leave the new item, gain +25 gold", "スキップ — 新アイテムを見送り +25 ゴールド"],
     ["Online! Your friend code: ", "オンライン！フレンドコード："],
@@ -192,7 +194,7 @@ window.EMBER_WORDS = {
   fr: [
     ["★ ALL UPGRADES MAXED — +6% damage, +40 gold", "★ TOUTES LES AMÉLIORATIONS AU MAX — +6 % dégâts, +40 d’or"],
     [" = banish this card for the run (", " = bannir cette carte pour la partie ("],
-    [" — Permanent 12% damage + full heal", " — 12 % de dégâts permanents + soin complet"],
+    [" — Permanent 5% damage + full heal", " — 5 % de dégâts permanents + soin complet"],
     [" will not appear again this run (", " ne réapparaîtra plus cette partie ("],
     ["Skip — leave the new item, gain +25 gold", "Passer — laisser le nouvel objet, +25 d’or"],
     ["Online! Your friend code: ", "En ligne ! Votre code ami : "],
@@ -265,7 +267,7 @@ window.EMBER_WORDS = {
   pt: [
     ["★ ALL UPGRADES MAXED — +6% damage, +40 gold", "★ TODAS AS MELHORIAS NO MÁX — +6% de dano, +40 de ouro"],
     [" = banish this card for the run (", " = banir esta carta nesta partida ("],
-    [" — Permanent 12% damage + full heal", " — 12% de dano permanente + cura total"],
+    [" — Permanent 5% damage + full heal", " — 5% de dano permanente + cura total"],
     [" will not appear again this run (", " não aparecerá de novo nesta partida ("],
     ["Skip — leave the new item, gain +25 gold", "Pular — deixar o novo item e ganhar +25 de ouro"],
     ["Online! Your friend code: ", "Online! Seu código de amigo: "],
@@ -338,7 +340,7 @@ window.EMBER_WORDS = {
   ru: [
     ["★ ALL UPGRADES MAXED — +6% damage, +40 gold", "★ ВСЕ УЛУЧШЕНИЯ МАКС — +6% урона, +40 золота"],
     [" = banish this card for the run (", " = изгнать эту карту на забег ("],
-    [" — Permanent 12% damage + full heal", " — постоянные 12% урона + полное лечение"],
+    [" — Permanent 5% damage + full heal", " — постоянные 5% урона + полное лечение"],
     [" will not appear again this run (", " больше не появится в этом забеге ("],
     ["Online! Your friend code: ", "Онлайн! Ваш код друга: "],
     [" → +30 gold (loadout locked)", " → +30 золота (набор закреплён)"],
@@ -425,7 +427,7 @@ window.EMBER_WORDS = {
     [" unlocked! (record level ", " 已解锁！（纪录等级 "],
     ["Item skipped — ", "已跳过道具 — "],
     ["  (skips left: ", "  （剩余跳过："],
-    [" — Permanent 12% damage + full heal", " — 永久 12% 伤害 + 完全治疗"],
+    [" — Permanent 5% damage + full heal", " — 永久 5% 伤害 + 完全治疗"],
     [" → +30 gold (loadout locked)", " → +30 金币（配装已锁定）"],
     [" already Lv5 — +20 gold", " 已是 5 级 — +20 金币"],
     [" equipped!", " 已装备！"],
@@ -487,7 +489,7 @@ window.EMBER_WORDS = {
     [' = banish this card for the run (', ' = bu kartı bu koşuda sürgün et ('],
     [' unlocked! (record level ', ' açıldı! (rekor seviye '],
     ['Item skipped — ', 'İtem atlandı — '], ['  (skips left: ', '  (kalan atlama: '],
-    [' — Permanent 12% damage + full heal', ' — Kalıcı %12 hasar + tam şifa'],
+    [' — Permanent 5% damage + full heal', ' — Kalıcı %5 hasar + tam şifa'],
     [' → +30 gold (loadout locked)', ' → +30 altın (kuşanım kilitli)'],
     [' already Lv5 — +20 gold', ' zaten Sv5 — +20 altın'],
     ['Not enough gold (', 'Yetersiz altın ('], [' needed)', ' gerek)'],
@@ -522,7 +524,7 @@ window.EMBER_WORDS = {
     [' = banish this card for the run (', ' = destierra esta carta en la partida ('],
     [' unlocked! (record level ', ' desbloqueado! (nivel récord '],
     ['Item skipped — ', 'Objeto omitido — '], ['  (skips left: ', '  (omisiones: '],
-    [' — Permanent 12% damage + full heal', ' — 12% de daño permanente + curación total'],
+    [' — Permanent 5% damage + full heal', ' — 5% de daño permanente + curación total'],
     [' → +30 gold (loadout locked)', ' → +30 de oro (equipo bloqueado)'],
     [' already Lv5 — +20 gold', ' ya está Nv5 — +20 de oro'],
     ['Not enough gold (', 'Oro insuficiente ('], [' needed)', ' necesarios)'],
@@ -557,7 +559,7 @@ window.EMBER_WORDS = {
     [' = banish this card for the run (', ' = diese Karte für den Lauf verbannen ('],
     [' unlocked! (record level ', ' freigeschaltet! (Rekordstufe '],
     ['Item skipped — ', 'Gegenstand übersprungen — '], ['  (skips left: ', '  (Übersprünge: '],
-    [' — Permanent 12% damage + full heal', ' — Dauerhaft 12% Schaden + volle Heilung'],
+    [' — Permanent 5% damage + full heal', ' — Dauerhaft 5% Schaden + volle Heilung'],
     [' → +30 gold (loadout locked)', ' → +30 Gold (Ausrüstung gesperrt)'],
     [' already Lv5 — +20 gold', ' ist schon St5 — +20 Gold'],
     ['Not enough gold (', 'Nicht genug Gold ('], [' needed)', ' nötig)'],
