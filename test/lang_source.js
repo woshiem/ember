@@ -107,6 +107,32 @@ for (const d of diller) {
     cevrilmeyen.length === 0, { adet: cevrilmeyen.length, ornek: cevrilmeyen.slice(0, 8) });
 }
 
+// ---- TAM CUMLELER TAM ANAHTAR GEREKTIRIR
+//
+// Yukaridaki denetim "kelime yolu bir sey degistirdi mi?" diye soruyor ve
+// KISMI cevirilere kaniyor: "★ ALL UPGRADES MAXED — +6% damage, +6 gold"
+// icinde yalnizca ' gold' -> ' altın' oluyordu, denetim yine de GECIYORDU.
+// Oyuncu ise Ingilizce bir pankart goruyordu. Ayni sekilde arkadas ekleme
+// ipucu "Type your friend's 6-character kod (...)" gibi melez cikiyordu.
+//
+// KURAL: 4+ kelimelik BUTUN bir cumlenin her dilde TAM ANAHTARI olmali.
+// Muaf: birlestirme PARCALARI — bosluk/':'/'('/'['/'+' ile baslayan ya da
+// biten dizeler cumle degil, bir cumlenin yarisidir; onlarin calisma anindaki
+// birlesmis hali lang_compose.js'te ayrica denetleniyor.
+{
+  const parcaMi = v => /^[\s—→+]/.test(v) || /[\s:(\[+—-]$/.test(v);
+  const cumleler = metinler.filter(v => !parcaMi(v) && v.trim().split(/\s+/).length >= 4);
+  bildir('tam cumle sayisi makul', cumleler.length > 10, cumleler.length);
+  for (const d of diller) {
+    const tablo = window.EMBER_L[d];
+    const kucuk = {};
+    for (const k in tablo) kucuk[k.toLowerCase()] = 1;
+    const eksik = cumleler.filter(v => tablo[v] === undefined && !kucuk[v.toLowerCase()]);
+    bildir(d + ': her tam cumlenin TAM anahtari var (' + cumleler.length + ')',
+      eksik.length === 0, eksik.slice(0, 5).map(v => v.slice(0, 70)));
+  }
+}
+
 console.log('');
 console.log('==== KAYNAK METIN TARAMASI: ' + pass + ' PASS, ' + fail + ' FAIL ====');
 if (fail) process.exitCode = 1;

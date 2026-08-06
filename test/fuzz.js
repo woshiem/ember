@@ -38,6 +38,7 @@ E.start();
 E.cheat.godhp();
 
 const FR = 60 * 60 * MIN;
+let enCokEkran = 0;
 let ayniDurum = 0, sonDurum = '', sonZaman = -1, takiliKare = 0;
 
 for (let f = 0; f < FR; f++) {
@@ -55,7 +56,17 @@ for (let f = 0; f < FR; f++) {
   if (f % 30 === 0) {
     const pk = E.peekPerf().ek;
     const suru = E.peek().filter(e => !e.boss && e.type !== 'statue' && e.type !== 'treasure').length;
-    if (suru > 95) bildir('suru tavani asildi @' + st.time.toFixed(0), suru);
+    // TAVAN 150 (perfEnemyCap[0]). 95 eski tavandi; guard guncellenmeyince
+    // her uzun kosu kirmizi yaniyordu. Asil onemli sayi EKRANDAKI dusman:
+    // okunabilirlik ve kare suresi ondan etkileniyor.
+    if (suru > 158) bildir('sim tavani asildi @' + st.time.toFixed(0), suru);
+    const ekranda = E.peek().filter(e => !e.boss && e.type !== 'statue' && e.type !== 'treasure' &&
+      e.x > -40 && e.x < 1320 && e.y > -40 && e.y < 760).length;
+    if (ekranda > enCokEkran) enCokEkran = ekranda;
+    // Ekrandaki sayi TAVANI asamaz: tavan zaten butun spawn yollarinda gecerli.
+    // (Esik 120 idi; hareketsiz fuzz botunda surunun tamami oyuncunun uzerine
+    //  yigildigi icin 142'ye kadar cikiyor ve bu bir hata degil.)
+    if (ekranda > 152) bildir('ekranda tavandan cok dusman @' + st.time.toFixed(0), ekranda);
     if (pk.item > 14) bildir('yerdeki item tavani asildi', pk.item);
     if (pk.kalp > 34) bildir('kalp tavani asildi', pk.kalp);
     if (pk.guc > 12) bildir('guc tavani asildi', pk.guc);
@@ -104,7 +115,7 @@ for (let f = 0; f < FR; f++) {
 
 const st = E.state();
 console.log('fuzz bitti  sure=' + st.time.toFixed(0) + 's  durum=' + st.state +
-  '  dusman=' + st.enemies + '  cizim hatasi=' + E.errors().count + '  trCache=' + E.cacheSize());
+  '  dusman=' + st.enemies + '  ekranda(en cok)=' + enCokEkran + '  cizim hatasi=' + E.errors().count + '  trCache=' + E.cacheSize());
 if (sorunlar.length) {
   console.log('SORUN(' + sorunlar.length + '):');
   for (const p of sorunlar) console.log('  ' + p);

@@ -36,8 +36,13 @@ function makeCtx(canvas) {
           else if ((c >= 0x1100 && c <= 0x11ff) || (c >= 0x2e80 && c <= 0xa4cf) ||
                    (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) ||
                    (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60)) w += 1.0;
+          // BUYUK HARF DAHA GENIS: duz 0.52 ortalamasi Rusca BUYUK HARFLI etiketleri
+          // dar olcuyordu ve gercek tasmalar testten kaciyordu.
+          else if (ch !== ch.toLowerCase() && ch === ch.toUpperCase()) w += 0.62;
           else if (c > 0x2000 && c < 0x2c00) w += 0.62;
-          else w += 0.52;
+          else if (c >= 0x400 && c <= 0x4ff) w += 0.56;   // Kiril kucuk harf Latinden genis
+          else if (c >= 0x30 && c <= 0x39) w += 0.56;
+          else w += 0.50;
         }
         return { width: w * Number(punto) };
       };

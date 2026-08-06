@@ -1343,7 +1343,9 @@
     if (!introduced[t] && !forceType) {
       introduced[t] = 1;
       const info = ENEMY_DEBUT.find(x => x.type === t);
-      if (info && time > 5) { showBanner('NEW THREAT: ' + info.name, info.color); SFX.wave(); }
+      // Ad tr() ile sarili: bugun hepsi ozel isim (KEEP_EN) ve degismiyor, ama
+      // bir dil yarin cevirmek isterse birlesim yolu onu sessizce yutmasin.
+      if (info && time > 5) { showBanner('NEW THREAT: ' + tr(info.name), info.color); SFX.wave(); }
     }
     enemies.push(e);
     return e;
@@ -2003,6 +2005,9 @@
   function submitScore() {
     if (!meta.online) return;
     apiCall('/score', { id: meta.online.id, secret: meta.online.secret, name: meta.name, score, char: meta.selChar, level, time: Math.floor(time), kills })
+      // ONEK CEVIRISI: 'Global rank: #' tabloda var ama sayiyla birlesince
+      // anahtar eslesmiyor ve kelime listesinde de olmadigi icin her dilde
+      // Ingilizce kaliyordu. Oneki ayri cevir.
       .then(r => { if (r && r.rank) toast('Global rank: #' + r.rank, true); });
   }
   function fetchGlobalBoard() {
@@ -2014,6 +2019,7 @@
     apiCall('/friends?id=' + meta.online.id).then(r => { online.friends = r ? r.friends : null; online.friendsAt = Date.now(); });
   }
   function setServerFlow() {
+    // ONEK AYRI CEVRILIR: adres eklenince birlesik dize tabloda bulunamiyor.
     askText('SERVER ADDRESS', 'Leave empty to auto-detect: ' + API_FALLBACK, meta.api || '', 60, null, v => {
       meta.api = v ? v.replace(/\/$/, '') : null; saveMeta();
       meta.online = meta.online && meta.api === null ? meta.online : meta.online;   // profil korunur
@@ -2140,7 +2146,8 @@
       runBuffs.dmg = (runBuffs.dmg || 0) + 0.06;
       goldRun += 6;   // her seviye 40 altin, maxlanmis build'de saniyede ~87 altin demekti
       state = 'play';
-      showBanner('\u2605 ALL UPGRADES MAXED \u2014 +6% damage, +40 gold', '#ffd700');
+      // METIN KODLA UYUSMUYORDU: "+40 gold" yaziyordu ama verilen 6 altin.
+      showBanner('\u2605 ALL UPGRADES MAXED \u2014 +6% damage, +6 gold', '#ffd700');
       return;
     }
     state = 'upgrade';
@@ -2150,7 +2157,10 @@
     if (!u || state !== 'upgrade') return;
     u.apply();
     upLvls[u.id] = (upLvls[u.id] || 0) + 1;
-    if (u.evo) { showBanner('✦ ' + u.name + ' EVOLVED!', '#ffd700'); flash = 0.5; SFX.milestone(); }
+    // Kart adi ONCE cevrilir. Birlesmis dize ('✦ Sun Crown EVOLVED!') tabloda
+    // yok; tr() kelime-parcasi yoluna dusup yalnizca ' EVOLVED!' kismini
+    // ceviriyordu — kart menude 'Gunes Taci', pankartta 'Sun Crown' oluyordu.
+    if (u.evo) { showBanner('✦ ' + tr(u.name) + ' EVOLVED!', '#ffd700'); flash = 0.5; SFX.milestone(); }
     addParticles(player.x, player.y, u.color, 20, 240);
     SFX.ui();
     if (xp >= xpNext) levelUp();
@@ -3882,6 +3892,8 @@
   }
   // Blogu VERILEN YUKSEKLIGE sigdir: gerekirse puntoyu kademeli kucult.
   // Ceviriler Ingilizce'den %30-50 uzun olabiliyor (RU/FR/DE).
+  // wrapFit metni verilen yukseklige sigdiramazsa artar (bkz. asagisi).
+  let wrapTasma = 0;
   function wrapFit(text, x, y, maxW, maxH, punto, lhOran) {
     const oran = lhOran || 1.42;
     const aile = (String(ctx.font).match(/\d+px (.+)$/) || [null, 'system-ui'])[1];
@@ -3891,6 +3903,11 @@
       p -= 1;
       ctx.font = agirlik + ' ' + p + 'px ' + aile;
     }
+    // TASMA SAYACI. 9 px tabanina inildigi halde metin hala sigmiyorsa yazi
+    // kutusunun disina TASAR ve bu bir tasarim hatasidir — ama sessizdir:
+    // ekranda kimse fark etmeyene kadar oyle kalir. Sayac test/layout.js'te
+    // her ekran, her dil ve her cozunurluk icin denetleniyor.
+    if (wrapSatir(text, maxW) * (p * oran) > maxH) wrapTasma++;
     return wrapText(text, x, y, maxW, Math.round(p * oran));
   }
 
@@ -3964,10 +3981,15 @@
   // dükkân ürünlerinin kendi görseli yok → anlamca en yakın mevcut ikonu kullan
   const SHOP_ICON = {
     heal: 'regen', maxhp: 'maxhp', dmg: 'damage', orbit: 'orbit', magnet: 'magnet',
-    speed: 'speed', xpb: 'wisdom', level: 'sdust', nuke: 'nova', crit: 'crit'
+    // 'armor' eksikti: magazadaki 'Kul Zirhi' ikonsuz, bos beyaz bir daire olarak
+    // ciziliyordu. Kalkan glifi (Kor Muhafizi yetenegi) anlamca birebir oturuyor.
+    speed: 'speed', xpb: 'wisdom', level: 'sdust', nuke: 'nova', crit: 'crit', armor: 'barrier'
   };
   // sınıf kartlarının kendi görseli yok → anlamca yakın mevcut ikonu kullan
   const ICON_ALIAS = {
+    // 'Kul Zirhi' kartinin kendi PNG'si yok; kalkan glifi anlamca birebir.
+    // (Eskiden ikon bulunamayip kartta sadece renkli bir parilti kaliyordu.)
+    armor: 'barrier',
     c_ember_burn: 'fheart',   c_ember_split: 'multishot', c_ember_aura: 'nova',
     c_archer_range: 'pierce', c_archer_volley: 'multishot', c_archer_snipe: 'crit',
     c_sword_arc: 'bigshot',   c_sword_spin: 'orbit',      c_sword_bleed: 'blood',
@@ -4043,7 +4065,10 @@
     for (const a of ash) { ctx.globalAlpha = a.a * (a.far ? 0.6 : 1); ctx.fillStyle = '#8fa3c8'; ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
 
-    const inRun = ['play', 'upgrade', 'over', 'itemswap', 'shop', 'build'].includes(state);
+    // 'challenge' de listede: sunak ekrani acikken arka plan komple KARARIYORDU
+    // (magaza/item takasi ekranlarinda sahne karartilmis olarak goruluyor).
+    // Ayni modal ailesinin gorunumu ayni olmali.
+    const inRun = ['play', 'upgrade', 'over', 'itemswap', 'shop', 'build', 'challenge'].includes(state);
     if (inRun) { pIn('dunya'); drawWorld(); pOut(); }
     ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
@@ -4106,19 +4131,27 @@
 
     // Toasts. Kart/item/dükkân ekranı açıkken ALTA taşınır — üstte modal başlığını
     // (ve 10dk sonrası büyük süre panosunu) örtüyorlardı.
-    const modalOpen = state === 'upgrade' || state === 'itemswap' || state === 'shop' || state === 'evo' || state === 'challenge';
+    // 'build' de bir modal: kosuyu duraklatiyor ve tam ekran panel aciyor.
+    // Listede olmadigi icin bildirim yigini sinirsiz buyuyup 'Devam [Tab]'
+    // tusunun uzerini kapatiyordu.
+    const modalOpen = state === 'upgrade' || state === 'itemswap' || state === 'shop' || state === 'evo' || state === 'challenge' || state === 'build';
     // ÖLÜM EKRANI: yığın ekranın altından yukarı büyüyor. Koşu biterken aynı anda
     // 4-5 bildirim düşüyor (item kuşanıldı, item atlandı, günlük görev, başarım)
     // ve yığın "Yeniden (R) / Menü (Esc)" tuşlarının TAM ÜSTÜNE çıkıyordu —
     // oyuncu tuşları okuyamıyordu. Ölüm ekranında yalnızca en yeni 2 bildirim
     // çizilir; zaten ekranın kendisi koşunun özetini gösteriyor.
-    const gorunurAdet = state === 'over' ? 2 : toasts.length;
+    // AYNI KURAL HER MODALDA GECERLI. Kart / item takasi / magaza ekranlarinda da
+    // ayni anda 4-5 bildirim dusuyor ve yigin yukari buyuyup once "Yenile — 15
+    // altin [R]" satirini, sonra kartlarin uzerini kapatiyordu. Yigin 2 ile
+    // sinirli ve ekranin en altina yaslanmis durumda.
+    const gorunurAdet = (state === 'over' || modalOpen) ? 2 : toasts.length;
     for (let i = toasts.length - 1; i >= 0; i--) {
       const t = toasts[i];
       t.life -= 1 / 60;
       if (t.life <= 0) { toasts.splice(i, 1); continue; }
       const sira = toasts.length - 1 - i;
       if (sira >= gorunurAdet) continue;              // sayaç işlesin ama çizilmesin
+      const yiginAdim = (modalOpen || state === 'over') ? 34 : 38;
       const a = clamp(t.life, 0, 1);
       ctx.globalAlpha = a;
       ctx.textAlign = 'center'; ctx.font = '600 14px system-ui';
@@ -4127,13 +4160,16 @@
       // ölçülüyordu. Rusça/Almanca bildirimlerde yazı kutunun iki yanından
       // taşıyordu (tuş etiketlerinde de aynı hata vardı).
       const tw = ctx.measureText(tr(t.txt)).width + 36;
-      const stack = sira * 38;
+      const stack = sira * yiginAdim;
       // Placement:
       //  · during a run  → under the centre timer (and the boss bar when one is up)
       //  · modal or menu → bottom of the screen, so panel titles are never covered
       const inRun = state === 'play';
       const topY = inRun ? Math.max(time >= CONTENT_END ? 118 : 74, bossBarBottom()) : 46;
-      const ty = (modalOpen || !inRun) ? H - 54 - stack : topY + stack;
+      // Modal aciksa EN ALTA yasla: panel icerigi 720p'de ~600 px'e kadar iniyor,
+      // eski -54 payi ucuncu bildirimi tam onun uzerine getiriyordu.
+      const altPay = modalOpen ? 26 : 54;
+      const ty = (modalOpen || !inRun) ? H - altPay - stack : topY + stack;
       ctx.fillStyle = 'rgba(22,18,15,0.95)'; roundRect(W / 2 - tw / 2, ty - 20, tw, 30, 8); ctx.fill();
       ctx.strokeStyle = t.ok ? '#7bffce' : '#ffb347'; ctx.lineWidth = 1.5; roundRect(W / 2 - tw / 2, ty - 20, tw, 30, 8); ctx.stroke();
       ctx.fillStyle = '#eaf1ff'; ctx.fillText(t.txt, W / 2, ty);
@@ -4366,7 +4402,9 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(6,5,4,0.75)';
       ctx.font = '10px ' + HF;
-      const lw2 = ctx.measureText(def.name.toUpperCase()).width + 12;
+      // OLCUM CEVIRIYLE: fillText tr() ile sarili, yani zemin serit Ingilizce ada
+      // gore olculup uzerine ceviri yaziliyordu ('Ash Storm' -> 'Aschesturm').
+      const lw2 = ctx.measureText(tr(def.name.toUpperCase())).width + 12;
       roundRect(pu.x - lw2 / 2, y + R + 8, lw2, 15, 4); ctx.fill();
       ctx.fillStyle = def.color;
       ctx.fillText(def.name.toUpperCase(), pu.x, y + R + 19);
@@ -4834,19 +4872,32 @@
       }
     } else {
       ctx.fillStyle = '#7bffce'; ctx.font = '700 14px system-ui';
+      // Kod eklenince anahtar eslesmiyordu: her dilde Ingilizce ciziliyordu.
       ctx.fillText('Your friend code: ' + meta.online.code, gx + 16, fy + 36);
       ctx.font = '500 12px system-ui';
       const fr = online.friends;
       if (!fr) { ctx.fillStyle = '#7f93b8'; ctx.fillText(online.friendsAt ? 'Online features are unavailable right now' : 'Loading friends...', gx + 16, fy + 62); }
       else if (fr.length === 0) { ctx.fillStyle = '#7f93b8'; ctx.fillText('No friends yet \u2014 share your code!', gx + 16, fy + 62); }
       else {
+        // '+N — Siralamaya bak' SON SUTUNUN SAGINDAN basliyordu: dort arkadas
+        // varken kutunun ve PANELIN disina tasiyordu. Artik kutunun sag kenarina
+        // yaslaniyor ve fazlasi varken yalnizca UC arkadas listeleniyor.
+        const yer = pw - 360;
+        // Fazlasi varsa YALNIZCA IKI ad: uzun dillerde '+N — Siralamaya bak'
+        // ucuncu adin uzerine biniyordu (1024 px genislikte).
+        const adet = fr.length > 4 ? 2 : fr.length;
         let fx2 = gx + 16;
-        for (let i = 0; i < Math.min(fr.length, 4); i++) {
+        for (let i = 0; i < adet; i++) {
           ctx.fillStyle = '#eaf1ff';
           ctx.fillText(fr[i].name + ' — ' + (fr[i].best || 0), fx2, fy + 62);
-          fx2 += (pw - 360) / 4;
+          fx2 += yer / 4;
         }
-        if (fr.length > 4) { ctx.fillStyle = '#7f93b8'; ctx.fillText('+' + (fr.length - 4) + ' \u2014 ' + tr('see Leaderboard'), fx2, fy + 62); }
+        if (fr.length > adet) {
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#7f93b8';
+          ctx.fillText('+' + (fr.length - adet) + ' — ' + tr('see Leaderboard'), gx + yer, fy + 62);
+          ctx.textAlign = 'left';
+        }
       }
       button(gx + 16, fy + 106, 130, 32, 'Add Friend', 'addfriend', null, '#7bd8ff');
       button(gx + 156, fy + 106, 100, 32, 'Refresh', 'refr', null, '#9fb2d6');
@@ -4960,8 +5011,16 @@
     // Kosu arkada cizili: uzerine karartma koy ki panel okunsun (magaza ile ayni).
     ctx.fillStyle = 'rgba(5,6,10,0.78)'; ctx.fillRect(0, 0, W, H);
     const kartlar = buildKartlari();
-    // Panel KART SAYISINA gore boyutlanir: az kartla altta kocaman bosluk kalmasin.
-    const { px, py, pw, ph } = panel('BUILD', clamp(210 + Math.max(kartlar.length, 10) * 30, 400, 560));
+    // Panel EN UZUN SUTUNA gore boyutlanir. Eskiden taban 10 kart varsayiyordu:
+    // kosunun basinda 3-4 kartla altta 250 piksellik bos cerceve kaliyordu.
+    // Uc sutunun yuksekligi ayri ayri tahmin edilip en buyugu aliniyor.
+    const statAdet = (isRanged() ? 12 : 10);
+    const statYuk = 26 + statAdet * 21;
+    const kartYuk = 24 + kartlar.length * 30;
+    // item basi: ad satiri (22) + tek satir aciklama (13) + bosluk (12);
+    // altta YETENEKLER basligi (30) + iki yuva (48)
+    const itemYuk = 24 + Math.max(runItems.length, 1) * 47 + 78;
+    const { px, py, pw, ph } = panel('BUILD', clamp(96 + Math.max(statYuk, kartYuk, itemYuk) + 58, 400, 560));
     ctx.textAlign = 'center'; ctx.fillStyle = '#b9b2a8'; ctx.font = '500 12px system-ui';
     ctx.fillText(tr(charDef().name) + '  \u00B7  ' + tr('LEVEL') + ' ' + level + '  \u00B7  ' + fmtTime(time), W / 2, py + 66);
     ctx.textAlign = 'left';
@@ -5093,7 +5152,11 @@
     ctx.fillStyle = '#eaf1ff'; ctx.font = '15px ' + HF;
     const secAura = SHAPES.find(s => s.id === meta.skin.shape);
     const secRenk = COLORS.find(c => c.c === meta.skin.color);
-    ctx.fillText((secAura ? tr(secAura.name) : '') + '  ·  ' + (secRenk ? tr(secRenk.name) : ''), cx0, ky + kh - 26);
+    // KUTUYA SIGDIR. Iki ad birlesince 'Кольцо углей · Классическое золото'
+    // 300 px oluyordu; onizleme kutusu 220 px ve yazi iki yandan tasip
+    // aura kartlarinin uzerine giriyordu. Gerekirse iki satira sarilir.
+    wrapFit((secAura ? tr(secAura.name) : '') + '  ·  ' + (secRenk ? tr(secRenk.name) : ''),
+      cx0, ky + kh - 46, kw - 18, 34, 15, 1.2);
     ctx.fillStyle = '#7f93b8'; ctx.font = '400 11px system-ui';
     ctx.fillText(tr('preview'), cx0, ky + kh - 10);
     ctx.textAlign = 'left';
@@ -5155,7 +5218,10 @@
       ctx.globalCompositeOperation = 'source-over';
       ctx.textAlign = 'center';
       ctx.fillStyle = owned ? '#eaf1ff' : '#7f93b8'; ctx.font = '600 11px system-ui';
-      ctx.fillText(c.name, x + rcw / 2, ry2 + 64);
+      // KART 83 PX GENISLIGINDE. 'Classic Gold' sigiyor ama Rusca karsiligi
+      // 'Классическое золото' ~105 px ve YAN KARTIN uzerine tasiyordu.
+      // Iki satira kadar sarilir, gerekirse punto kuculur.
+      wrapFit(c.name, x + rcw / 2, ry2 + 58, rcw - 6, 26, 11, 1.18);
       ctx.fillStyle = on ? '#7bffce' : owned ? '#7f93b8' : '#ffb347'; ctx.font = '600 10px system-ui';
       ctx.fillText(on ? tr('selected') : owned ? tr('owned') : c.price + ' ' + tr('gold'), x + rcw / 2, ry2 + 82);
       ctx.textAlign = 'left';
@@ -5172,7 +5238,13 @@
     // bottom never ends up empty on taller windows.
     const availH = ph - 100;
     const gapC = 14, cw2 = (pw - 60 - gapC * 4) / 5;
-    const chh = clamp(availH * 0.60, 250, 420);
+    // KART YUKSEKLIGI KUCULDU, ALT PANEL BUYUDU.
+    // Eskiden her kartin icinde 3 satirlik bir aciklama paragrafi vardi: 152 px
+    // genislikte, 12 punto, ve altinda 'select' satiri. Ceviriler uzayinca (RU/PT)
+    // ya da pencere 1024x700'e inince paragrafin son satiri o satirin UZERINE
+    // biniyordu. Aciklama zaten SECILI KARAKTER panelinde tam genislikte duruyor;
+    // kartta portre + ad + rol + durum kaliyor, okunakli ve carpismasi imkansiz.
+    const chh = clamp(availH * 0.52, 220, 340);
     const detailH = Math.max(150, availH - chh - 18);
     for (let i = 0; i < CHARS.length; i++) {
       const c = CHARS[i], x = px + 30 + i * (cw2 + gapC), y = py + 84;
@@ -5212,8 +5284,6 @@
       const rol = { spark: 'RANGED', arrow: 'RANGED', sword: 'MELEE', punch: 'MELEE', orb: 'SUPPORT' }[c.atk] || '';
       ctx.fillStyle = c.icon; ctx.globalAlpha = 0.85; ctx.font = '600 10px system-ui';
       ctx.fillText(rol, cxp, y + 190); ctx.globalAlpha = 1;
-      ctx.fillStyle = '#b9b2a8'; ctx.font = '500 12px system-ui';
-      wrapText(c.desc, cxp, y + 212, cw2 - 26, 16);
       ctx.font = '600 12px system-ui';
       if (owned) { ctx.fillStyle = on ? c.icon : '#7bffce'; ctx.fillText(on ? '\u25CF SELECTED' : 'select', cxp, y + chh - 20); }
       else { ctx.fillStyle = '#ffb347'; ctx.fillText('Best Lv' + c.unlock.lvl + ' / ' + c.unlock.gold + ' gold', cxp, y + chh - 20); }
@@ -5229,8 +5299,9 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = sel.icon; ctx.font = '18px ' + HF;
     ctx.fillText(sel.name.toUpperCase(), px + 52, dy + 30);
-    ctx.fillStyle = '#8a8078'; ctx.font = '400 12px system-ui';
-    wrapText(sel.desc, px + 52, dy + 52, 290, 16);
+    ctx.fillStyle = '#8a8078'; ctx.font = '400 13px system-ui';
+    // Yukseklik SINIRLI: uzun ceviriler PLAY tusunun uzerine inmesin.
+    wrapFit(sel.desc, px + 52, dy + 54, 300, Math.max(34, detailH - 132), 13, 1.32);
     button(px + 52, dy + detailH - 66, 250, 52, 'PLAY  (Enter)', 'charstart');
 
     const bars = [
@@ -5240,13 +5311,21 @@
       ['MOVE SPEED', m2.spd || 1],
       ['SUSTAIN', 1 + (m2.regen || 0) * 0.35 + (m2.ls || 0) * 6]
     ];
-    const bx3 = px + 380, bw3 = Math.min(260, pw - 620);
+    // ETIKET SUTUNU CEVIRIYE GORE GENISLER. Sabit 86 px idi: Rusca
+    // 'СКОРОСТРЕЛЬНОСТЬ' ~100 px ve yazi cubugun ALTINA giriyordu. Cubuk da
+    // buna gore kisaltiliyor ki sagdaki 'REKOR SKOR' sutununa girmesin.
+    const bx3 = px + 380, sagRez = 120;
+    ctx.font = '600 10px system-ui';
+    let etW = 0;
+    for (const b of bars) etW = Math.max(etW, ctx.measureText(tr(b[0])).width);
+    const lblW = clamp(etW + 12, 86, 170);
+    const bw3 = clamp(px + pw - 52 - sagRez - (bx3 + lblW), 100, 260);
     const barGap = clamp((detailH - 46) / bars.length, 20, 34);
     for (let i = 0; i < bars.length; i++) {
       const lbl = bars[i][0], v = bars[i][1], yy = dy + 26 + i * barGap;
       ctx.fillStyle = '#8a8078'; ctx.font = '600 10px system-ui';
       ctx.fillText(lbl, bx3, yy + 8);
-      ctx.fillStyle = 'rgba(255,255,255,0.07)'; roundRect(bx3 + 86, yy, bw3, 8, 4); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.07)'; roundRect(bx3 + lblW, yy, bw3, 8, 4); ctx.fill();
       // ÖLÇEK: 1.0 = ortalama = çubuğun YARISI. Eski eşleme (v-0.55)/1.4 ile
       // ortalama değer %32'ye düşüyordu: oyunun ilk ekranında, başlangıç karakteri
       // Ember'in BEŞ çubuğu da üçte birde duruyor ve "dengeli" yerine "her şeyde
@@ -5254,7 +5333,7 @@
       // tamamen boş görünüyordu.
       const f = clamp(v * 0.5, 0.08, 1);
       ctx.fillStyle = sel.icon; ctx.globalAlpha = 0.85;
-      roundRect(bx3 + 86, yy, bw3 * f, 8, 4); ctx.fill(); ctx.globalAlpha = 1;
+      roundRect(bx3 + lblW, yy, bw3 * f, 8, 4); ctx.fill(); ctx.globalAlpha = 1;
     }
 
     const cs2 = meta.charStats[sel.id];
@@ -5318,11 +5397,8 @@
     const cw2 = (pw - 56 - gap * (cols - 1)) / cols;
 
     // ── TOPLAM ILERLEME: kac seviye alinmis, ne kadar kaldi
-    let alinan = 0, tumu = 0, kalanMaliyet = 0;
-    for (const pk of PERKS) {
-      const lv = perkOwned(pk.id); alinan += lv; tumu += pk.max;
-      for (let d = lv; d < pk.max; d++) kalanMaliyet += Math.round(pk.base * Math.pow(1.7, d) / 10) * 10;
-    }
+    let alinan = 0, tumu = 0;
+    for (const pk of PERKS) { alinan += perkOwned(pk.id); tumu += pk.max; }
     const bw2 = Math.min(420, pw - 160), bx2 = (W - bw2) / 2;
     ctx.fillStyle = 'rgba(255,255,255,0.08)'; roundRect(bx2, py + 58, bw2, 8, 4); ctx.fill();
     ctx.fillStyle = '#ffd700'; ctx.globalAlpha = 0.85;
@@ -5387,26 +5463,34 @@
     // TARANABILIR DUZEN. Eski rehber iki sutun paragraftı: metin ic ice giriyor,
     // altta kocaman bosluk kaliyordu. Artik 6 bilgi karti + dusman seridi +
     // olay cipleri var; hepsi ayni ceviri anahtarlarini kullaniyor.
-    const { px, py, pw, ph } = panel('GUIDE', 525);
+    const { px, py, pw, ph } = panel('GUIDE', 566);
     const ic = pw - 80, gx = px + 40;
 
+    // ETIKET GENISLIGI CEVIRIDEN OLCULUR. Sabit paylar (52/86/110 px) Ingilizce
+    // etiketlere gore secilmisti; 'OBJETIVO' / 'OBJECTIF' / 'СОБЫТИЯ ЗАБЕГА'
+    // daha genis ve yanlarindaki metnin uzerine biniyordu.
+    const etiket = (t, x, y, col) => {
+      ctx.fillStyle = col; ctx.font = '13px ' + HF;
+      ctx.fillText(t, x, y);
+      return x + ctx.measureText(tr(t)).width + 16;
+    };
+
     // ── AMAC: tek paragraf, panelin tam genisliginde
-    ctx.fillStyle = '#ffd700'; ctx.font = '13px ' + HF;
-    ctx.fillText(tr('GOAL'), gx, py + 80);
+    const ax = etiket(tr('GOAL'), gx, py + 80, '#ffd700');
     ctx.fillStyle = '#b9b2a8'; ctx.font = '500 12px system-ui';
     wrapFit('There is no victory — the run is endless. Your only score is the TIMER AT THE TOP. Difficulty scales with TIME, not level; after minute 8 it steps up every single minute. Death is inevitable — the question is how long you delay it.',
-      gx + 52, py + 72, ic - 52, 32, 11, 1.2);
+      ax, py + 72, gx + ic - ax, 32, 11, 1.2);
 
     // ── 6 BILGI KARTI (3 sutun x 2 satir)
     const kart = [
       ['XP', 'Enemies drop green embers. Collect them, level up, then pick one of 3 cards. Press R to reroll (costs gold).', '#7bffce', 'xp'],
       ['MAGNET', 'EVERYTHING on the ground (XP, gold, hearts, chests, items, power-ups) flows to you automatically. You never have to walk over it.', '#7bffce', 'magnet'],
       ['COMBO', 'Back-to-back kills multiply your score. The longer you avoid damage, the more damage you deal.', '#7bffce', 'crit'],
-      ['ITEMS', '3 slots, each upgrades to Lv5. Items are run-only. When your slots are full a new item asks you to drop one \u2014 but you only get 3 SKIPS, after which your loadout locks and no new items drop.', '#bfe4ff', 'fheart'],
+      ['ITEMS', '3 slots, each up to Lv5, and only for this run. With full slots you get 3 SKIPS \u2014 then the loadout locks.', '#bfe4ff', 'fheart'],
       ['ABILITIES', 'Q and E. Unlock them with gold in the Abilities menu, then bind them.', '#bfe4ff', 'shock'],
       ['POWER-UPS', 'Instant pickups: magnet, gold rain, rage, haste, invincibility, ash storm. Freeze is very rare and only freezes enemies already on screen.', '#bfe4ff', 'nova']
     ];
-    const kw = (ic - 2 * 10) / 3, kh = 88;
+    const kw = (ic - 2 * 10) / 3, kh = 104;   // 88 px cok kisaydi: aciklamalar her dilde kartin disina tasiyordu
     for (let i = 0; i < kart.length; i++) {
       const k = kart[i];
       const x = gx + (i % 3) * (kw + 8), y = py + 116 + Math.floor(i / 3) * (kh + 8);
@@ -5422,33 +5506,33 @@
 
     // ── DUSMAN SERIDI
     const ey = py + 116 + 2 * (kh + 8) + 4;
-    ctx.fillStyle = '#ff5a4a'; ctx.font = '13px ' + HF;
-    ctx.fillText(tr('ENEMIES'), gx, ey);
+    const ex2 = etiket(tr('ENEMIES'), gx, ey, '#ff5a4a');
     ctx.strokeStyle = '#ff5a4a'; ctx.globalAlpha = 0.25; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(gx + 86, ey - 4); ctx.lineTo(gx + ic, ey - 4); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.moveTo(ex2, ey - 4); ctx.lineTo(gx + ic, ey - 4); ctx.stroke(); ctx.globalAlpha = 1;
     const en = [['chaser', '#6f9dff', 'Shade', 'chases'], ['brute', '#b388ff', 'Golem', 'heavy'],
-                ['juggernaut', '#ff5a4a', 'Crusher', 'huge tank'], ['elite', '#d5a0ff', 'Elite', 'rich loot'],
+                // Ad oyunun kendi duyurusuyla AYNI olmali: sahnede 'NEW THREAT:
+                // JUGGERNAUT' yaziyor, rehberde 'Crusher' yaziyordu.
+                ['juggernaut', '#ff5a4a', 'Juggernaut', 'huge tank'], ['elite', '#d5a0ff', 'Elite', 'rich loot'],
                 ['wraith', '#8fd8ff', 'Wraith', '8 min+'], ['reaper', '#ff3a6a', 'Reaper', '12 min+']];
     const ew = ic / en.length;
     for (let i = 0; i < en.length; i++) {
       const cx2 = gx + ew * (i + 0.5);
-      drawSpriteIcon(en[i][0], cx2, ey + 32, 17, en[i][1]);
+      drawSpriteIcon(en[i][0], cx2, ey + 30, 16, en[i][1]);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#eaf1ff'; ctx.font = '600 11px system-ui';
-      ctx.fillText(en[i][2], cx2, ey + 62);
+      ctx.fillText(en[i][2], cx2, ey + 58);
       ctx.fillStyle = en[i][1]; ctx.font = '500 10px system-ui';
-      ctx.fillText(tr(en[i][3]), cx2, ey + 76);
+      ctx.fillText(tr(en[i][3]), cx2, ey + 72);
       ctx.textAlign = 'left';
     }
 
     // ── KOSU OLAYLARI: kisa cipler (ayrinti oyunun kendisinde)
-    const oy = ey + 88;
-    ctx.fillStyle = '#ffb347'; ctx.font = '13px ' + HF;
-    ctx.fillText(tr('RUN EVENTS'), gx, oy);
+    const oy = ey + 94;   // dusman seridi ile OLAYLAR basligi arasinda nefes payi
+    const ox2 = etiket(tr('RUN EVENTS'), gx, oy, '#ffb347');
     ctx.strokeStyle = '#ffb347'; ctx.globalAlpha = 0.25; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(gx + 110, oy - 4); ctx.lineTo(gx + ic, oy - 4); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.moveTo(ox2, oy - 4); ctx.lineTo(gx + ic, oy - 4); ctx.stroke(); ctx.globalAlpha = 1;
     const cip = [
-      [tr('BOSS'), '0-8 ' + tr('min'), '#ff5a4a'],
+      [tr('BOSS'), tr('0-8 min'), '#ff5a4a'],
       [tr('LETHAL PHASE'), tr('8 min+'), '#8fd8ff'],
       ['Reaper', tr('12 min+'), '#ff3a6a'],
       [tr('MERCHANT'), tr('Appears mid-run.'), '#ffd700'],
@@ -5457,7 +5541,7 @@
     ];
     const cw3 = (ic - 2 * 10) / 3;
     for (let i = 0; i < cip.length; i++) {
-      const x = gx + (i % 3) * (cw3 + 10), y = oy + 12 + Math.floor(i / 3) * 32;
+      const x = gx + (i % 3) * (cw3 + 10), y = oy + 12 + Math.floor(i / 3) * 30;
       ctx.fillStyle = 'rgba(255,255,255,0.03)'; roundRect(x, y, cw3, 28, 8); ctx.fill();
       ctx.fillStyle = cip[i][2]; ctx.globalAlpha = 0.9;
       roundRect(x, y + 6, 3, 16, 1.5); ctx.fill(); ctx.globalAlpha = 1;
@@ -5470,13 +5554,12 @@
     }
 
     // ── KONTROLLER
-    const ky = oy + 12 + 2 * 32 + 16;
-    ctx.fillStyle = '#7bd8ff'; ctx.font = '13px ' + HF;
-    ctx.fillText(tr('CONTROLS'), gx, ky);
+    const ky = oy + 12 + 2 * 30 + 18;
+    const kx2 = etiket(tr('CONTROLS'), gx, ky, '#7bd8ff');
     ctx.fillStyle = '#b9b2a8'; ctx.font = '500 11px system-ui';
     // TAB ipucu kontrol satirinin BASINA eklendi: ayri satir panelden tasiyordu.
     wrapFit(tr('Tab — open BUILD') + '  ·  ' + tr('WASD move  ·  auto fire  ·  Q/E abilities  ·  R reroll cards  ·  M mute  ·  hold L to abandon the run. The game NEVER pauses.'),
-      gx + 110, ky - 9, ic - 110, 30, 11, 1.2);
+      kx2, ky - 9, gx + ic - kx2, 30, 11, 1.2);
   }
 
   // İTEM DEĞİŞİMİ — baştan tasarlandı: ne olduğu, ne kazanıp ne kaybedeceğin açıkça yazar.
@@ -5485,14 +5568,17 @@
     const nd = ITEM_DEFS[pendingItem];
     if (!nd) return;
     ctx.textAlign = 'center';
-    // başlık + net açıklama
+    // BASLANGIC YUKSEKLIGI SURE PANOSUNUN ALTINDAN. Olumcul evrede HUD'daki saat
+    // buyuyup y=14..100 arasini kapliyor; sabit H*0.16 (720p'de 115) basligi tam
+    // skorun uzerine getiriyordu. Magaza ekrani da ayni kaynagi kullaniyor.
+    const ust = Math.max(H * 0.16, bossBarTop() + 34);
     ctx.fillStyle = '#ffb347'; ctx.font = '30px ' + HF;
-    ctx.fillText('NEW ITEM FOUND', W / 2, H * 0.16);
+    ctx.fillText('NEW ITEM FOUND', W / 2, ust);
     ctx.fillStyle = '#c7d3ea'; ctx.font = '400 14px system-ui';
-    ctx.fillText('You can carry 3 items and all slots are full. Drop one to take this.', W / 2, H * 0.16 + 26);
+    ctx.fillText('You can carry 3 items and all slots are full. Drop one to take this.', W / 2, ust + 26);
 
     // YENİ item kartı (büyük, ortada üstte)
-    const nw = 300, nx = W / 2 - nw / 2, ny = H * 0.22;
+    const nw = 300, nx = W / 2 - nw / 2, ny = ust + 42;
     cardBg(nx, ny, nw, 96, nd.color, true, 12);
     ctx.globalCompositeOperation = 'lighter'; glow(nx + 46, ny + 48, 22, nd.color, 0.55); ctx.globalCompositeOperation = 'source-over';
     drawItemIcon(pendingItem, nx + 46, ny + 48, 20);
@@ -5623,7 +5709,10 @@
         ctx.fillStyle = '#5a6b8c'; ctx.font = '15px ' + HF; ctx.fillText('SOLD', x + cw / 2, y0 + ch - 24);
       } else {
         ctx.fillStyle = afford ? '#ffd700' : '#ff5a5a'; ctx.font = '16px ' + HF;
-        ctx.fillText(it.cost + ' ⨯', x + cw / 2, y0 + ch - 40);
+        // PARA BIRIMI HER YERDE AYNI YAZILIR. Burada '120 ⨯' yaziyordu ve carpan
+        // gibi okunuyordu; kalici gucler ekrani '420 altin' diyor, kart yenileme
+        // '15 altin' diyor. Tek dil kullanilsin.
+        ctx.fillText(it.cost + ' gold', x + cw / 2, y0 + ch - 40);
         ctx.fillStyle = afford ? (hover ? '#160d08' : '#9fb2d6') : '#5a6b8c';
         if (hover && afford) { ctx.fillStyle = it.color; roundRect(x + cw / 2 - 26, y0 + ch - 34, 52, 22, 6); ctx.fill(); ctx.fillStyle = '#160d08'; }
         ctx.font = '12px ' + HF; ctx.fillText('[ ' + (i + 1) + ' ]', x + cw / 2, y0 + ch - 18);
@@ -5631,8 +5720,10 @@
       ctx.textAlign = 'left';
       uiButtons.push({ x, y: y0, w: cw, h: ch, id: 'shopbuy', data: i });
     }
-    button(W / 2 - 210, y0 + ch + 24, 190, 44, 'Reroll \u2014 20 \u00D7  [R]', 'shopreroll', null, '#7bd8ff');
-    button(W / 2 + 20, y0 + ch + 24, 190, 44, 'Continue  [Esc]', 'shopclose', null, '#ffb347');
+    // Tuslar 190 px idi: '\u041f\u0435\u0440\u0435\u0442\u0430\u0441\u043e\u0432\u043a\u0430 \u2014 20 \u0437\u043e\u043b\u043e\u0442\u0430 [R]' sigmayip 11 puntoya
+    // kadar kuculuyordu. 230 px'te en uzun ceviri bile normal boyutta duruyor.
+    button(W / 2 - 236, y0 + ch + 24, 230, 44, 'Reroll \u2014 20 gold  [R]', 'shopreroll', null, '#7bd8ff');
+    button(W / 2 + 6, y0 + ch + 24, 230, 44, 'Continue  [Esc]', 'shopclose', null, '#ffb347');
   }
 
   function drawAch() {
@@ -5724,8 +5815,12 @@
         ctx.fillText(fmtTime(r.time), gx + gw * 0.62, ry + 16);
         ctx.fillStyle = '#5a6b8c'; ctx.fillText(r.code || '\u2014', gx + gw * 0.80, ry + 16);
       }
-      button(W / 2 - 150, py + 50 + 300, 140, 32, 'Add Friend', 'addfriend', null, '#7bd8ff');
-      button(W / 2 + 10, py + 50 + 300, 140, 32, 'Refresh', 'refr', null, '#9fb2d6');
+      // TUSLAR LISTENIN ALTINDA. Sabit py+350 idi: 10 satirlik dolu bir arkadas
+      // listesinde son iki satirin tam uzerine biniyordu (bos listeyle test
+      // edilince gorunmuyordu).
+      const listeAlt = y + 10 + Math.min(list.length, 10) * 34 + 12;
+      button(W / 2 - 150, listeAlt, 140, 32, 'Add Friend', 'addfriend', null, '#7bd8ff');
+      button(W / 2 + 10, listeAlt, 140, 32, 'Refresh', 'refr', null, '#9fb2d6');
       return;
     }
     if (boardMode === 'global') {
@@ -5862,19 +5957,24 @@
     }
     ry2 += Math.ceil(LANGS.length / lcols) * 38 + 14;
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Display', rx, ry2); ry2 += 26;
-    button(rx, ry2, 200, 36, '\u26F6  Fullscreen', 'fs', null, '#7bd8ff'); ry2 += 50;
+    button(rx, ry2, 200, 36, '\u26F6  Fullscreen', 'fs', null, '#7bd8ff'); ry2 += 36 + 22;
     ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px system-ui'; ctx.fillText('Online', rx, ry2); ry2 += 22;
     ctx.fillStyle = '#7f93b8'; ctx.font = '400 12px system-ui';
     ctx.fillText('Server: ' + (meta.api || 'automatic \u2014 ' + API_FALLBACK), rx, ry2); ry2 += 16;
-    button(rx, ry2, 220, 36, 'Change Server Address', 'setserver', null, '#7bd8ff'); ry2 += 42;
+    // ARALIKLAR TUS YUKSEKLIGINDEN TURETILIR.
+    // Eskiden 36 px'lik bir tustan sonra ry2 yalnizca 42 artiyordu; sonraki
+    // yazinin TABAN cizgisi +42'de, ust kenari ise +30 civarinda kaliyor ve
+    // yazinin ustu tusun altina giriyordu. Rusca ekran goruntusunde iki yerde
+    // birden gorunuyordu. Artik: tus yuksekligi + 16 px nefes payi.
+    button(rx, ry2, 220, 36, 'Change Server Address', 'setserver', null, '#7bd8ff'); ry2 += 36 + 20;
     // Cevrimici profili silme. Sadece profil varken gosterilir; iki tik onay.
     // NOT: bu blok yalnizca profili olan oyuncuda ciziliyor, yani sagdaki sutunun
     // en uzun hali BU. Bosluklar buna gore olculu tutuluyor.
     if (meta.online) {
       ctx.fillStyle = '#7f93b8'; ctx.font = '400 12px system-ui';
-      ctx.fillText('Removes your name and scores from the online boards.', rx, ry2); ry2 += 16;
+      ctx.fillText('Removes your name and scores from the online boards.', rx, ry2); ry2 += 10;
       button(rx, ry2, 250, 34, forgetArm ? 'Are you sure? Click again' : 'Delete online profile', 'forget', null, '#ff8a5a');
-      ry2 += 42;
+      ry2 += 34 + 20;
     } else ry2 += 6;
     // Oyunun kendi cevrimici hesap sistemi var: isim, arkadas kodu ve skorlar Steam
     // DISINDA saklaniyor. Oyuncu neyin saklandigini okuyabilecegi yeri bilmeli.
@@ -6109,6 +6209,10 @@
       ctx.textAlign = 'center';
       ctx.globalAlpha = 0.6 + Math.sin(menuT * 14) * 0.4;
       ctx.fillStyle = '#ff5a4a'; ctx.font = '800 30px system-ui';
+      // NOT: parcalari AYRI cevirme. Boss adlari zaten KEEP_EN (her dilde ayni)
+      // ve ' INCOMING' kelime listesinde; birlesik dizeyi tr()'ye vermek hem dogru
+      // sonucu veriyor hem de dil denetiminin bu metni GORMESINI sagliyor.
+      // (Onceden cevrilmis metni fillText'e vermek denetimi kor ediyordu.)
       ctx.fillText('⚠  ' + BOSSES[bossTier].name + ' INCOMING', W / 2, H * 0.44);   // banner ile çakışmasın
       ctx.globalAlpha = 1; ctx.textAlign = 'left';
     }
@@ -6192,7 +6296,8 @@
       // NADİRLİK rozeti (üstte) — EFSANE/EPİK/NADİR/YAYGIN
       const bl = isEvo ? '\u2726 EVOLUTION' : isChar ? '\u2605 CLASS' : isItem ? 'ITEM' : rare.name;
       ctx.font = '10px ' + HF;
-      const blw = ctx.measureText(bl).width + 18;
+      // Rozet zemini CEVIRIYE gore olculur: 'LEGENDARY' -> 'ЛЕГЕНДАРНЫЙ' iki kat uzun.
+      const blw = ctx.measureText(tr(bl)).width + 18;
       ctx.fillStyle = 'rgba(0,0,0,0.45)'; roundRect(x + cw / 2 - blw / 2, y0 + 9, blw, 19, 6); ctx.fill();
       ctx.strokeStyle = rare.color; ctx.globalAlpha = 0.8; ctx.lineWidth = 1.2;
       roundRect(x + cw / 2 - blw / 2, y0 + 9, blw, 19, 6); ctx.stroke(); ctx.globalAlpha = 1;
@@ -6222,7 +6327,8 @@
       wrapText(u.desc, x + cw / 2, y0 + 194, cw - 34, 18);
       // evrim telegrafı: bu kartı seçmek evrimi açacaksa
       const evoNext = EVOS.find(ev => ev.need === u.id && !upLvls[ev.id] && lvl + 1 >= ev.needLvl);
-      if (evoNext) { ctx.fillStyle = THEME.acc2; ctx.font = '10px ' + HF; ctx.fillText('→ ' + evoNext.name + ' UNLOCKS!', x + cw / 2, y0 + ch - 46); }
+      // Evrim adi ONCE cevrilir; birlesik dizede anahtar eslesmesi kaciyordu.
+      if (evoNext) { ctx.fillStyle = THEME.acc2; ctx.font = '10px ' + HF; ctx.fillText('→ ' + tr(evoNext.name) + ' UNLOCKS!', x + cw / 2, y0 + ch - 46); }
       // seç tuşu rozeti
       if (hover) { ctx.fillStyle = u.color; roundRect(x + cw / 2 - 20, y0 + ch - 38, 40, 25, 6); ctx.fill(); ctx.fillStyle = '#160d08'; }
       else ctx.fillStyle = '#8a8078';
@@ -6276,7 +6382,10 @@
     const rows = [
       ['Time', fmtTime(time)], ['Score', '' + score], ['Level', '' + level],
       ['Kills', '' + kills], ['Bosses', '' + bossesKilled], ['Character', charDef().name],
-      ['Difficulty', (diff || DIFFS.normal).name], ['Damage taken', '' + Math.round(damageTaken)]
+      // 'Difficulty' her zaman 'Normal' yaziyordu (oyunda zorluk SECIMI yok).
+      // Yerine kosunun ne kadar derine indigini gosteren TEHDIT carpani var.
+      ['Threat', '\u00D7' + (phaseMul() < 10 ? phaseMul().toFixed(1) : Math.round(phaseMul()))],
+      ['Damage taken', '' + Math.round(damageTaken)]
     ];
     ctx.font = '400 14px system-ui';
     for (let i = 0; i < rows.length; i++) {
@@ -6442,6 +6551,18 @@
       die() { shieldT = 0; invulnT = 0; ghostT = 0; player.hurt = 0; player.armor = 0; player.hp = 1; damagePlayer(99999); },
       api(u) { meta.api = u; },
       online() { ensureOnline(); },
+      // TEST: cevrimici profili ve DOLU bir arkadas listesi taklit et (ag yok).
+      // Ayarlar'in sag sutunu ve Sirlama'nin arkadas sekmesi EN UZUN hallerine
+      // ancak boyle geliyor; bos listeyle test edilince yerlesim hatalari gizli
+      // kaliyordu (10 arkadasta tuslar son iki satirin uzerine biniyordu).
+      fakeOnline(n) {
+        meta.online = { id: 'test', secret: 'test', code: '5A9F2C' };
+        online.up = true; online.checkedAt = Date.now();
+        online.friends = [];
+        for (let i = 0; i < (n || 0); i++)
+          online.friends.push({ name: 'Oyuncu' + (i + 1), best: 90000 - i * 1234, time: 900 - i * 37, code: 'AB' + (1000 + i) });
+        online.friendsAt = Date.now();
+      },
       fetchFriends() { fetchFriends(); },      // test: istemci tarafı arkadaş çekimi
       fetchBoard() { fetchGlobalBoard(); },    // test: istemci tarafı küresel sıralama
       up(id) { upLvls[id] = (upLvls[id] || 0) + 1; },
@@ -6583,6 +6704,8 @@
     peek() { return enemies.map((e, i) => ({ i, type: e.type, hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), mod: e.mod || null, gen: e.gen || 0, boss: !!e.boss, x: Math.round(e.x), y: Math.round(e.y), r: Math.round(e.r), dmg: Math.round(e.dmg || 0) })); },
     // çizim/simülasyon hatası sayacı — sürüm öncesi regresyon testi için
     errors() { return { count: errCount, last: lastErr }; },
+    // test: wrapFit kac kez metni kutusuna SIGDIRAMADI (9 px tabanina ragmen)
+    wrapOverflow() { return wrapTasma; },
     cacheSize() { return trCache.size; },
     lang(id) { setLang(id); },
     tr(v) { return tr(v); },                    // test: yerelleştirme

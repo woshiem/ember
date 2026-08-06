@@ -25,6 +25,17 @@ const jobs = [
   // Kaynak koddaki HER kullanici metni cevriliyor mu (gezinti ile ugranmayan
   // nadir toast/uyari yollari dahil).
   ['lang_source.js', [], here],
+  // Calisma aninda BIRLESTIRILEN metinler ('✦ ' + kart.adi + ' EVOLVED!').
+  // Parcalar tabloda olsa bile birlesmis hali anahtar eslesmesini kacirabiliyor;
+  // bu dosya gercek tr() ile gercek birlesimleri denetler.
+  ['lang_compose.js', [], here],
+  // YERLESIM: iki yazi birbirinin ustune binmesin. Mevcut testler yalnizca
+  // "panelden/ekrandan tasti mi" diye bakiyordu; ekranin ICINDE ust uste binen
+  // metni (uzun ceviriler + kucuk pencere) hicbiri goremiyordu.
+  ['layout.js', ['20260806'], here],
+  ['layout.js', ['424242'], here],
+  // GORSEL VARLIK: ikonu olmayan kart/magaza urunu SESSIZCE bos daire ciziyor.
+  ['assets.js', [], here],
   // Bug avcisi: uzun kosu + rastgele girdi, her karede degismez kontrolu.
   ['fuzz.js', ['12', '12345'], here],
   ['fuzz.js', ['12', '424242'], here],

@@ -36,6 +36,30 @@ const diller = window.EMBER_LANGS.map(l => l.id).filter(d => window.EMBER_L[d]);
   bildir('sadece Ingilizce tablosuz', tablosuz.length === 1 && tablosuz[0] === 'en', tablosuz);
 }
 
+// ---- 0) KELİME LİSTESİ SAĞLAMLIĞI
+// EMBER_WORDS bir [kaynak, hedef] çiftleri dizisi ve tr() onu HER metin için
+// dönüyor: tek bozuk giriş `words[i][0]` üzerinde TypeError atar, yani o dilde
+// oyun her karede çizim hatası verir. Bir kez gerçekten oldu: bir satırın sonuna
+// virgül konmayınca iki dizi yan yana gelip `dizi["..."]` özellik erişimine
+// dönüştü ve girdi `undefined` oldu — dosya sözdizimsel olarak GEÇERLİ kaldığı
+// için hiçbir test görmedi.
+{
+  const bozuk = [];
+  for (const d in window.EMBER_WORDS) {
+    const w = window.EMBER_WORDS[d];
+    if (!Array.isArray(w)) { bozuk.push({ d, hata: 'dizi degil' }); continue; }
+    for (let i = 0; i < w.length; i++) {
+      const g = w[i];
+      if (!Array.isArray(g) || g.length !== 2 || typeof g[0] !== 'string' || typeof g[1] !== 'string')
+        bozuk.push({ d, i, giris: JSON.stringify(g) });
+      else if (!g[0]) bozuk.push({ d, i, hata: 'bos kaynak' });
+    }
+  }
+  bildir('kelime listelerinin her girisi [metin, metin]', bozuk.length === 0, bozuk.slice(0, 6));
+  const dilsiz = window.EMBER_LANGS.map(l => l.id).filter(d => window.EMBER_L[d] && !window.EMBER_WORDS[d]);
+  bildir('her cevrili dilin kelime listesi var', dilsiz.length === 0, dilsiz);
+}
+
 // ---- 1) YİNELENEN ANAHTAR
 // Her dil bloğunu kaynak metinden ayırıp anahtarları sayıyoruz. Parse edilmiş
 // nesnede yinelenen anahtar görünmez (ikincisi birinciyi ezer), o yüzden HAM
