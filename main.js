@@ -288,10 +288,11 @@
   function unlockAch(id) {
     if (!meta.ach) meta.ach = {};
     if (meta.ach[id]) return;
-    meta.ach[id] = Date.now(); saveMeta();
+    meta.ach[id] = Date.now();
     const a = ACH.find(x => x.id === id);
     // ODUL: basarimlar artik altin veriyor (zorluga gore 50-3500).
-    if (a && a.gold) { meta.gold += a.gold; saveMeta(); }
+    if (a && a.gold) meta.gold += a.gold;
+    saveMeta();   // tek yazma yeter (once ikisi ayri ayri yaziyordu)
     toast('🏆 ' + tr('Achievement') + ': ' + tr(a ? a.name : id) + (a && a.gold ? '  +' + a.gold : ''), true); SFX.lvl();
   }
 
@@ -807,7 +808,8 @@
         if (meta.chars.includes(c.id)) { meta.selChar = c.id; saveMeta(); SFX.ui(); }
         else if (c.unlock && meta.stats.bestLevel >= c.unlock.lvl) { meta.chars.push(c.id); meta.selChar = c.id; saveMeta(); toast(tr(c.name) + ' unlocked! (record level ' + c.unlock.lvl + ')', true); SFX.buy(); if (meta.chars.length >= CHARS.length) unlockAch('allchar'); }
         else if (c.unlock && meta.gold >= c.unlock.gold) { meta.gold -= c.unlock.gold; meta.chars.push(c.id); meta.selChar = c.id; saveMeta(); toast(tr(c.name) + ' purchased!', true); SFX.buy(); if (meta.chars.length >= CHARS.length) unlockAch('allchar'); }
-        else { SFX.deny(); toast('Locked \u2014 record level ' + c.unlock.lvl + ' or ' + c.unlock.gold + ' gold'); }
+        else if (c.unlock) { SFX.deny(); toast('Locked \u2014 record level ' + c.unlock.lvl + ' or ' + c.unlock.gold + ' gold'); }
+        else { SFX.deny(); }   // kilitsiz karakter zaten acik olmali; yine de patlamasin
         return;
       }
       case 'setserver': return setServerFlow();
@@ -1248,7 +1250,7 @@
     { type: 'summoner', at: 490, name: 'SUMMONER',    color: '#c98aff' },
     { type: 'juggernaut', at: 550, name: 'JUGGERNAUT',     color: '#ff5a4a' },
     { type: 'wraith',  at: 480, name: 'WRAITH',       color: '#8fd8ff' },
-    { type: 'reaper',  at: 900, name: 'REAPER',  color: '#ff3a6a' }
+    { type: 'reaper',  at: REAPER_AT, name: 'REAPER',  color: '#ff3a6a' }   // tablo ile REAPER_AT tek kaynaktan
   ];
   // Faz duyuruları: içerik bittikten sonra tırmanışın başladığını oyuncuya bildirir.
   // (Çarpan bu tablodan değil, aşağıdaki sürekli formülden gelir — sonsuza dek artar.)
@@ -2578,7 +2580,9 @@
       const interval = base / (1 + 0.2 * (upLvls.curse || 0)) / Math.min(5, phaseMul() * 0.5 + 0.9) / challengeMul;
       if (spawnTimer <= 0) { if (!capDolu()) spawnEnemy(); spawnTimer = interval; }
       eliteT -= dt;
-      if (eliteT <= 0) { spawnElite(); eliteT = time > 600 ? 35 : 75; }   // ölümcül fazda elitler sıklaşır
+      // 12. dakikadan sonra ELIT DE YOK: o evrede sahnede tek bir tehdit var.
+      // (Heykel, hazine goblini ve tuccar OLAY; onlar gelmeye devam ediyor.)
+      if (eliteT <= 0) { if (time < REAPER_AT) spawnElite(); eliteT = time > 600 ? 35 : 75; }
       statueT -= dt;
       if (statueT <= 0) { spawnStatue(); statueT = 45; }
       hordeT -= dt;                                    // sürü baskını (Megabonk/VS klasiği)
@@ -2748,7 +2752,10 @@
             e.shot -= dt;
             if (e.shot <= 0 && dp < 540) {
               e.shot = 2.2;
-              ebullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * 175, vy: Math.sin(ang) * 175, r: 6, dmg: 9, life: 6 });
+              // Hasar SABIT 9 idi ve hic olceklenmiyordu: temas hasari sureyle
+              // buyurken mermi 5. dakikadan sonra tamamen etkisiz kaliyordu.
+              // Boss mermileriyle ayni mantik: dusmanin KENDI hasarindan turer.
+              ebullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * 175, vy: Math.sin(ang) * 175, r: 6, dmg: Math.max(9, Math.round((e.dmg || 12) * 0.5)), life: 6 });
             }
           } else if (e.type === 'healer') {          // mesafe korur, çevreyi iyileştirir
             if (dp < 340) { e.x -= Math.cos(ang) * sp * dt; e.y -= Math.sin(ang) * sp * dt; }
