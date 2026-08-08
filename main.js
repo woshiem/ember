@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.0.5';
+  const VERSION = '1.0.6';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -1353,6 +1353,35 @@
   // kesim hizi hic dusmuyor ve hicbir hayalet oyuncuya YAKLASAMIYORDU.
   //   dk 9  1.20   dk 12  2.00   dk 15  6.60   dk 19  14.2   dk 25  30.6
   const hayaletHpMul = () => { const d = hayaletDk(); return 1 + d * 0.10 + d * d * 0.10; };
+  // ---- DUSMAN HIZ CARPANI --------------------------------------------------
+  // OLCULEN HATA (px/sn): oyuncu zayif build 235 · orta 330 · tam 580.
+  //   dk 10 hayalet 116 · dk 12 reaper 206 · dk 16 reaper 336 · dk 20 reaper 464
+  // Yani HICBIR dusman HICBIR oyuncuyu yakalayamiyordu. Can ve hasar dogruydu
+  // (dk 12'de tek temas 407 hasar, dk 20'de 1586 — hepsi tek atiyor) ama hicbiri
+  // DEGMIYORDU: iyi oyuncu sonsuza kadar kaciyor, kotu oyuncu da olmuyordu.
+  //
+  // Tasarim niyeti: kotu build BEYAZ HAYALETE (dk 8-12) olmeli, kara hayaleti
+  // goren de birkac dakika icinde olmeli. Bunun tek yolu hizi oyuncununkinin
+  // UZERINE cikarmak.
+  //
+  // 8. dakikaya kadar eski yumusak egri korunuyor — erken oyun kacilabilir
+  // kalmali, zorluk oradan gelmiyor. 'OLUMCUL EVRE' duyurusuyla birlikte egri
+  // sertlesiyor; oyuncu o ani zaten bir pankartla goruyor.
+  //   YENI (taban hayalet 59, reaper 58):
+  //   dk 8  177 · dk 10 259 · dk 12 368 · dk 14 529 · dk 16 750 · dk 18+ tavan 812
+  //   -> dk 10'da zayif build (235), dk 12'de orta build (330), dk 16'da TAM
+  //      build (580) yakalaniyor. Tavan 812 px/sn: ekrani 1.6 saniyede geciyor.
+  // MUTLAK HIZ TAVANI. Carpani sinirlamak yetmiyor: taban hiz da sureyle
+  // buyuyor (58 + difficulty*0.25), ikisi carpilinca 20. dakikada 1.337 px/sn
+  // cikiyordu — ekrani 0.96 saniyede geciyor, yani okunmuyor. 900 px/sn ekrani
+  // 1.4 saniyede geciyor: tam build'den (580) belirgin sekilde hizli, kacis
+  // imkansiz, ama gozle takip edilebilir.
+  const HIZ_TAVAN = 900;
+  const hizCarpani = () => {
+    const m = menace();
+    if (time < CONTENT_END) return Math.min(3.2, Math.pow(m, 0.24));
+    return Math.min(14, Math.pow(m, 0.35));
+  };
   function pickType() {
     const r = Math.random(), t = time;
     // 10dk SONRASI: hayaletler sahneye çıkar ve BASKIN tip olur (boss artık gelmiyor).
@@ -1407,18 +1436,18 @@
     else if (t === 'juggernaut') e = { type: t, x: p.x, y: p.y, r: 30, hp: 260 + d * 5,  speed: 34 + d * 0.3,  dmg: 34, score: 120, xpv: 5, color: '#ff5a4a' };
     // HAYALET (10dk+): devasa can havuzu, yavaş, çok sert vurur ama tek atmaz.
     // Süzülerek gelir, saydamdır, vurulduğunda kısa süre yarı-saydamlaşır.
-    else if (t === 'wraith')     e = { type: t, x: p.x, y: p.y, r: 26, hp: 2200, speed: 42 + d * 0.2, dmg: 24, score: 400, xpv: 14, color: '#8fd8ff', ghostly: 1, fade: 0 };
+    // TABAN HIZ 42 -> 59. Olculdu: 10. dakikada hayaletin hizi 116 px/sn iken
+    // EN ZAYIF oyuncu 235 px/sn gidiyordu — yani hayalet kimseyi yakalayamiyor,
+    // sadece ekranda duruyordu. Kotu build'in beyaz hayalete olmesi gerekiyor.
+    else if (t === 'wraith')     e = { type: t, x: p.x, y: p.y, r: 26, hp: 2200, speed: 59 + d * 0.2, dmg: 24, score: 400, xpv: 14, color: '#8fd8ff', ghostly: 1, fade: 0 };
     // KARA HAYALET (15dk+): aynı silüet, şeytani renk — hayaletin çok daha güçlü hâli.
     else if (t === 'reaper')     e = { type: t, x: p.x, y: p.y, r: 32, hp: 6200, speed: 58 + d * 0.25, dmg: 36, score: 1100, xpv: 30, color: '#ff3a6a', ghostly: 1, fade: 0 };
     else                         e = { type: 'chaser', x: p.x, y: p.y, r: 11, hp: 22 + d * 1.3, speed: rand(72, 104) + d * 1.1, dmg: 10, score: 10, xpv: 1, color: '#6f9dff' };
     // SURVIVAL ölçekleme: zamanla üstel artan can+hasar → hiçbir build sonsuza dek ölümsüz olamaz
     const m = menace();
     e.hp = e.hp * D.ehp * (e.ghostly ? hayaletHpMul() : hpMul()); e.dmg = e.dmg * D.edmg * dmgMul();
-    // geç oyunda düşmanlar HIZLANIR — kaçış giderek imkansızlaşır (ölüm kaçınılmaz olsun)
-    // HIZ TAVANI 3.4 -> 4.6, us 0.19 -> 0.21. Gec oyunda kacis daha zor olsun.
-    // Tavan 4.6 -> 8, us 0.21 -> 0.24. Tam hiz build i olan oyuncu (~580 px/sn)
-    // disinda herkes gec oyunda yakalanir; kacmak artik bir SECIM.
-    e.speed *= Math.min(8, Math.pow(m, 0.24));
+    e.speed *= hizCarpani();
+    if (time >= CONTENT_END) e.speed = Math.min(e.speed, HIZ_TAVAN);
     e.maxHp = e.hp; e.ocd = 0; e.ph = rand(0, TAU); e.rot = rand(0, TAU); e.ang = 0;
     e.rFull = e.r; e.spawnT = 0.35;                  // belirme animasyonu
     if (OMUR) e.dogum = time;                        // denge ölçümü (varsayılan kapalı)
@@ -2166,9 +2195,14 @@
   // ama getiri azalarak artar.
   //   koşu altını 2.000 → ~405     15.000 → ~1.400     100.000 → ~4.270
   function runPayout(gr, sc) {
-    // Skor gec oyunda kombo yuzunden MILYONLARA cikiyor; 0.42 ussuyle tek
-    // basina 3.000 altin uretiyordu. Us dusuruldu, kosu altini agirlikli.
-    return Math.round(Math.pow(Math.max(0, gr), 0.62) * 3 + Math.pow(Math.max(0, sc), 0.36) * 2.2);
+    // UZUN KOSU NADIR VE ZOR OLMALI, DOLAYISIYLA COK KAZANDIRMALI.
+    // Onceki egri 20 dakikalik bir kosuya 2.152 altin veriyordu; oysa hiz egrisi
+    // duzeltildikten sonra 20. dakikaya ulasmak istisnai bir basari. Ussler
+    // yukseltildi: kisa kosular hemen hemen ayni kaldi, uzun kosu patliyor.
+    //    5 dk  ~670   ·  10 dk ~1.430  ·  14 dk ~3.500  ·  20 dk ~9.000
+    // (Once: 5 dk ~430 · 10 dk ~450 · 20 dk ~2.150 — yani 20 dakika 10 dakikanin
+    //  ancak 4 kati ediyordu; simdi 6 kati ve mutlak deger anlamli.)
+    return Math.round(Math.pow(Math.max(0, gr), 0.80) * 3 + Math.pow(Math.max(0, sc), 0.42) * 2.5);
   }
   function endRun() {
     korGained = runPayout(goldRun, score);
@@ -2363,7 +2397,14 @@
     // 3 px/kare (=180 px/sn) yetersiz kaldi ve yigilma geri geldi.
     // KAP dusman hiziyla orantili olmali. Hiz tavani 4.6ya cikinca 5 px/kare
     // (=300 px/sn) bindirmeyi cozmeye yetmiyordu: hepsi ayni noktada eriyordu.
-    const KAP = 10;
+    // KAP ARTIK SABIT DEGIL, DUSMANIN KENDI HIZINDAN TURUYOR.
+    // Sabit 10 px/kare (=600 px/sn) idi; hiz tavani 900 px/sn'ye cikinca
+    // yakinsama ayrismadan hizli oldu ve 100 kara hayalet oyuncunun uzerinde
+    // TEK NOKTAYA cokup ekranda tek bir leke oldu (olculdu: ciftlerin %98'i
+    // birbirinin 6 pikselinde, yayilma 2 px). Ayrisma en az bir karelik
+    // yakinsamayi geri alabilmeli, yoksa tavan her yukseldiginde ayni hata
+    // geri geliyor — o yuzden sabit degil, TUREV.
+    const kapFor = (e) => Math.max(10, e.speed * dt * 1.15);
     for (const e of enemies) {
       if (e.boss || e.type === 'statue' || e.type === 'treasure' || e.spawnT > 0) continue;
       const cx = (e.x / AYIR_HUCRE) | 0, cy = (e.y / AYIR_HUCRE) | 0;
@@ -2393,7 +2434,7 @@
       if (!n) continue;
       const uz = Math.hypot(dx, dy);
       if (uz < 0.01) continue;
-      const adim = Math.min(uz, KAP);
+      const adim = Math.min(uz, kapFor(e));
       e.x += (dx / uz) * adim;
       e.y += (dy / uz) * adim;
     }

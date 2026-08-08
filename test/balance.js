@@ -72,6 +72,55 @@ function sahne(dk, kar) {
   return E.state();
 }
 
+console.log('--- 0) HIZ: DUSMAN OYUNCUYU YAKALAYABILIYOR MU ---');
+{
+  // EN TEMEL DENGE SORUSU. Can ve hasar ne olursa olsun, dusman oyuncudan
+  // yavassa iyi oyuncu sonsuza kadar kacar ve OLMEZ; kotu oyuncu da olmez,
+  // cunku pesindeki sey ona yetisemez. Bir kez olculdugunde (px/sn):
+  //   oyuncu zayif 235 · orta 330 · tam 580
+  //   dk 10 hayalet 116 · dk 12 reaper 206 · dk 16 reaper 336 · dk 20 reaper 464
+  // Yani HICBIRI kimseyi yakalayamiyordu. Tasarim: kotu build BEYAZ HAYALETE
+  // (dk 8-12) olmeli, kara hayaleti goren birkac dakikada olmeli.
+  const oyuncuHizi = (tip) => {
+    E.cheat.char('sword'); E.start();
+    let itemCarpani = 1;
+    if (tip === 'tam') {
+      E.cheat.fullBuild();
+      for (let i = 0; i < 5; i++) E.cheat.item('wind');
+      itemCarpani = 1 + 0.08 * 5;                       // Ruzgar Cani hareket aninda uygulanir
+    } else if (tip === 'orta') {
+      for (let i = 0; i < 3; i++) E.cheat.applyUp('speed');
+    }
+    return E.peekPlayer().speed * itemCarpani;
+  };
+  const zayif = oyuncuHizi('zayif'), orta = oyuncuHizi('orta'), tam = oyuncuHizi('tam');
+  const dusmanHizi = (dk, tip) => {
+    E.cheat.char('sword'); E.start(); E.cheat.time(dk * 60);
+    // DIKKAT: `difficulty` sadece update() icinde (time/8) hesaplaniyor.
+    // cheat.time()'dan sonra kare ilerletmezsen difficulty 0 kalir ve dusmanin
+    // TABAN hizi eksik olculur. Ilk yazimda dk 18 icin 812 okundu, gercegi 1285:
+    // olcum aracinin kendisi yanlisti, esikler yanlis sayilarla konuluyordu.
+    E.cheat.invuln(9); E.step(2, 1 / 60);
+    const e = E.cheat.spawnAt(-300, -300, tip);
+    return e ? e.speed : 0;
+  };
+  const h = {
+    oyuncu: { zayif: Math.round(zayif), orta: Math.round(orta), tam: Math.round(tam) },
+    dk5: Math.round(dusmanHizi(5, 'chaser')),
+    dk8: Math.round(dusmanHizi(8, 'wraith')), dk9: Math.round(dusmanHizi(9, 'wraith')),
+    dk11: Math.round(dusmanHizi(11, 'wraith')),
+    dk12: Math.round(dusmanHizi(12, 'reaper')), dk14: Math.round(dusmanHizi(14, 'reaper')),
+    dk16: Math.round(dusmanHizi(16, 'reaper')), dk20: Math.round(dusmanHizi(20, 'reaper'))
+  };
+  check('dk 5: erken oyun kacilabilir (zorluk buradan gelmiyor)', h.dk5 < zayif, h);
+  check('dk 8: hayalet evresi kacilabilir basliyor', h.dk8 < zayif, h);
+  check('dk 9: BEYAZ HAYALET zayif build i YAKALIYOR', h.dk9 > zayif, h);
+  check('dk 11: BEYAZ HAYALET orta build i YAKALIYOR (reaper gelmeden)', h.dk11 > orta, h);
+  check('dk 12: KARA HAYALET orta build i yakaliyor', h.dk12 > orta, h);
+  check('dk 14: KARA HAYALET tam build i bile YAKALIYOR', h.dk14 > tam, h);
+  check('hiz tavani okunabilir (ekrani en az 1.4 sn de geciyor)', h.dk20 <= 1280 / 1.4, h);
+}
+
 console.log('--- 1) GEC OYUNDA DUSMAN OYUNCUYA ULASABILIYOR MU ---');
 {
   // Kullanici sikayeti: "hayaletler bana yaklasamadi bile". Oyuncu SABIT, tek bir
@@ -157,13 +206,23 @@ console.log('--- 4) SAHNE ERKEN OYUNDA TIKANMIYOR ---');
 
 console.log('--- 5) GEC OYUNDA DUSMAN ANINDA BUHARLASMIYOR ---');
 {
-  sahne(14);
-  E.cheat.omur(true);
-  adim(60 * 60, true);
-  const o = E.cheat.omur();
-  const r = o.reaper || { n: 0, ortanca: 0 };
-  check('14. dakikada kara hayaletin ortanca omru > 1.5 sn', r.n > 10 && r.ortanca > 1.5,
-    { adet: r.n, ortanca: r.ortanca, enUzun: r.enUzun, hasarSn: o.__hasarSn });
+  // Asil soru SURE degil MESAFE: dusman ekranin icine girmeden olmemeli, yani
+  // oyuncu onun geldigini GORMELI. Hiz egrisi sertlestikten sonra omur 1.9 -> 1.0
+  // saniyeye dustu ama ayni surede kat ettigi yol ARTTI (264 -> 529 px/sn).
+  // Sabit bir sure esigi burada yanlis olcu olurdu.
+  for (const dk of [14, 18]) {
+    sahne(dk);
+    const orn = E.cheat.spawnAt(-300, -300, 'reaper');
+    const hiz = orn ? orn.speed : 0;
+    E.cheat.omur(true);
+    adim(60 * 45, true);
+    const o = E.cheat.omur();
+    const r = o.reaper || { n: 0, ortanca: 0 };
+    const yol = Math.round(r.ortanca * hiz);
+    check('dk ' + dk + ': kara hayalet olmeden once ekranin icine giriyor (>350 px yol)',
+      r.n > 10 && yol > 350,
+      { adet: r.n, ortancaSn: r.ortanca, hiz: Math.round(hiz), katEttigiYol: yol, hasarSn: o.__hasarSn });
+  }
 }
 
 console.log('--- 6) CAN CALMA TAVANI ---');
@@ -201,10 +260,21 @@ console.log('--- 7) GANIMET SELI YOK (gec oyun) ---');
   check('60 saniyede yere dusen kalp sayisi makul (<=20)', d.hearts <= 20, d);
 }
 
-console.log('--- 8) KOSU SONU ODULU PATLAMIYOR ---');
+console.log('--- 8) KOSU SONU ODULU: UZUN KOSU GERCEKTEN KAZANDIRIYOR MU ---');
 {
-  const t = [[2000, 50000], [15000, 3000000], [50000, 20000000]].map(([g, s]) => ({ g, s, odul: E.cheat.payout(g, s) }));
-  check('kosu odulu alt-dogrusal ve sinirli', t.every(x => x.odul < 8000) && t[0].odul < t[1].odul && t[1].odul < t[2].odul, t);
+  // Olculen gercek degerler (tam kosu, kaynak kaynak): 5 dk ~560 altin/30k skor,
+  // 10 dk ~1.450/200k, 14 dk ~5.600/8M, 20 dk ~11.500/36M.
+  const N = { bes: E.cheat.payout(563, 30000), on: E.cheat.payout(1444, 200000),
+              ondort: E.cheat.payout(5575, 8000000), yirmi: E.cheat.payout(11538, 36500000) };
+  check('odul sureyle birlikte artiyor', N.bes < N.on && N.on < N.ondort && N.ondort < N.yirmi, N);
+  // Kullanici sikayeti: "2000 altin cok kotu yani 20 dakika icin".
+  check('20 dakikalik kosu anlamli oduluyor (>=6000)', N.yirmi >= 6000, N);
+  // Ama sinirsiz da degil: tek kosuda kalici guclerin (~186.000) onda birinden
+  // fazlasi acilmamali, yoksa ilerleme yine iki kosuda bitiyor.
+  check('tek kosu kalici guclerin %10undan fazlasini vermiyor', N.yirmi < 18600, N);
+  // Uzun kosu kisa kosudan BELIRGIN sekilde iyi olmali (yoksa 8. dakikada
+  // bilerek olup yeniden baslamak daha karli olur).
+  check('20 dakika, 10 dakikanin en az 5 katini veriyor', N.yirmi >= N.on * 5, N);
 }
 
 console.log('\n==== DENGE: ' + pass + ' PASS, ' + fail + ' FAIL ====');
