@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.0.4';
+  const VERSION = '1.0.5';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -358,6 +358,11 @@
       try { m = JSON.parse(localStorage.getItem('ember_meta_bak')); } catch (e) { m = null; }
       if (m) console.warn('EMBER: ana kayit okunamadi, yedekten donuldu');
     }
+    // ESKI PARA BIRIMI GECISI ('kor' -> 'gold') ONAR()'DAN ONCE OLMAK ZORUNDA.
+    // Asagida `m.gold === undefined` diye bir kontrol vardi ama onar() m.gold'u
+    // her durumda 0'a sabitliyor: kosul bir daha ASLA dogru olmuyordu, yani eski
+    // surumden gelen oyuncunun tum altini sessizce siliniyordu.
+    if (m && m.kor !== undefined && m.gold === undefined) m.gold = m.kor;
     if (m) m = onar(m);
     if (m) meta = Object.assign(META_DEFAULT(), m, {
       skin: Object.assign(META_DEFAULT().skin, m.skin),
@@ -367,7 +372,6 @@
       charStats: m.charStats || {},
       perks: m.perks || {}
     });
-    if (m && m.kor !== undefined && m.gold === undefined) meta.gold = m.kor;  // Altın → Altın geçişi
     // Eski "şekil" skinleri AURA'ya dönüştü — satın alınanlar kaybolmasın
     const SHAPE_MIGRATE = { star: 'ring', crystal: 'runes' };
     meta.shapes = Array.from(new Set((meta.shapes || ['ember']).map(id => SHAPE_MIGRATE[id] || id)));
@@ -416,16 +420,26 @@
     return Math.min(1, cur / def.goal);
   }
   function checkDaily() {
+    // GUN DONUSU. rollDaily() yalnizca sayfa acilisinda calisiyordu: oyunu
+    // acik birakan oyuncu ertesi gun hala dunun gorevlerini goruyordu (ve
+    // tamamlanmis olanlar bir daha odul vermiyordu). Ayni gunse bedava.
+    if (meta.daily && meta.daily.date !== todayKey()) rollDaily();
     if (!meta.daily) return;
+    // KAYIT YALNIZCA DEGISIKLIKTE. Bu fonksiyon kosu boyunca saniyede iki kez
+    // cagriliyor ve her seferinde saveMeta() calisiyordu: JSON.stringify(meta) +
+    // senkron localStorage yazimi, artı 30 saniyede bir yedek icin ikinci bir
+    // okuma+yazma. Hicbiri gerekli degildi — gorev ilerlemesi zaten canli
+    // degiskenlerden okunuyor, kayda yalnizca TAMAMLANMA yazilir.
+    let degisti = false;
     for (const q of meta.daily.quests) {
       if (!q.done && questProgress(q) >= 1) {
-        q.done = true;
+        q.done = true; degisti = true;
         const def = DAILY_POOL.find(d => d.id === q.id);
         meta.gold += def.reward; q.claimed = true;
         toast('\u2714 Daily quest! +' + def.reward + ' gold', true); SFX.lvl();
       }
     }
-    saveMeta();
+    if (degisti) saveMeta();
   }
   rollDaily();
 
@@ -509,7 +523,13 @@
       g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
       o.connect(g); g.connect(audioBus() || AC.destination);
       voices++;
-      o.onended = () => { voices = Math.max(0, voices - 1); };
+      let bitti = false;
+      const dus = () => { if (bitti) return; bitti = true; voices = Math.max(0, voices - 1); };
+      o.onended = dus;
+      // YEDEK: onended bazi durumlarda (baglam askiya alinir, cihaz degisir)
+      // hic tetiklenmiyor. O zaman sayac tavanda takilip butun sesi kalici
+      // olarak susturuyordu. Ses zaten dur+0.02 sn'de bitiyor.
+      setTimeout(dus, (dur + 0.25) * 1000);
       o.start(); o.stop(AC.currentTime + dur + 0.02);
     } catch (e) {}
   }
@@ -558,6 +578,7 @@
     runItems, itemDrops, goldDrops, powerups, pendingItem, goldRun, magnetAllT, statueT, swingT, swingA, punchT, swingFx = null,
     itemDropCd = 0, gucDusCd = 0, kalpDusCd = 0, altinDusCd = 0,   // ganimet sogutmalari (TDZ: reset() bunlardan once calisiyor)
     lsButce = 0,             // can calmanin bu karedeki tavani (bkz. hurtEnemy)
+    svIyiCd = 0,             // seviye odulu iyilesmesi sogutmasi (bkz. levelUp)
     hasteT = 0, rageT = 0, invulnT = 0,
     hordeT = 90, hordeCount = 0, resumeCount = 0, decoys = [], noHitT = 0, damageTaken = 0, goldFromKills = 0,
     skillUses = 0, bossesKilled = 0, diff, dailyT = 0,
@@ -793,6 +814,11 @@
 
   function gotoMenu() {
     if (state === 'play') saveMeta();
+    // KOSUDAN KALAN BILDIRIMLER MENUYE TASINMASIN. 'nav' aksiyonu bunu zaten
+    // yapiyordu ama olum ekranindan menuye donus (tus 'menu' ve Esc) buradan
+    // geciyor: oyuncu oldugunde ayni anda 4-5 bildirim dusuyor ve hepsi ana
+    // menunun ustunde asili kaliyordu.
+    toasts.length = 0;
     state = 'menu'; resetArm = false; SFX.ui();
   }
 
@@ -1012,7 +1038,7 @@
     chests = []; hearts = []; dmgNums = []; comboN = 0; comboT = 0; hitStop = 0;
     runItems = []; itemDrops = []; goldDrops = []; powerups = []; pendingItem = null;
     goldRun = 0; magnetAllT = 0; statueT = 40; swingT = 0; swingA = 0; punchT = 0;
-    hasteT = 0; rageT = 0; invulnT = 0;
+    hasteT = 0; rageT = 0; invulnT = 0; svIyiCd = 0;
     hordeT = 90; hordeCount = 0; resumeCount = 0;
     noHitT = 0; damageTaken = 0; goldFromKills = 0; skillUses = 0; bossesKilled = 0;
     runBuffs = {}; merchants = []; merchantT = 55; shopItems = []; rerolls = 0; itemSkips = 0; itemDropCd = 0;
@@ -1092,11 +1118,22 @@
     const isCrit = critSans > 0 && Math.random() < critSans;
     const critMul = isCrit ? 2.5 + Math.max(0, critSans - 1) * 2 : 1;
     const total = dmg * (1 + 0.12 * itemLvl('fheart')) * streakMul * runDmg * critMul;
+    const oncekiHp = e.hp;
     e.hp -= total;
     // Denge ölçümü: oyuncunun SANİYEDE ürettiği toplam hasar. Ekranın dolup
     // dolmayacağını belirleyen şey bu: gelen düşmanların toplam canı bu değeri
     // aşarsa tavan dolar ve sahne bir daha boşalmaz.
-    if (OMUR) OMUR.__hasar = (OMUR.__hasar || 0) + total;
+    // ETKIN hasar sayilir (kalan cani asan kisim bosa gider). Ham `total`
+    // kullanmak olcumu anlamsiz kiliyordu: 'Kul Firtinasi' gucu hurtEnemy(e, 1e9)
+    // cagiriyor ve saniyelik hasar 10^15'e firliyordu — okunan sayi denge degil,
+    // tek bir gucun sabitiydi.
+    if (OMUR) {
+      const etkin = Math.max(0, Math.min(total, oncekiHp));
+      OMUR.__hasar = (OMUR.__hasar || 0) + etkin;
+      // TANI: tek bir vurusun en buyuk katkisi ve o vurusun hedefi. Toplam sayi
+      // sacma cikarsa (olctu, inanmadi) kaynagi buradan okunur.
+      if (etkin > (OMUR.__enBuyuk || 0)) { OMUR.__enBuyuk = etkin; OMUR.__enBuyukTip = e.type + '/' + Math.round(oncekiHp); }
+    }
     e.hitT = 0;                                       // can barı görünürlüğü için son vuruluş
     if (e.ghostly) e.fade = 1;                        // vurulunca hayalet bir an daha saydamlaşır
     if (!noNum) addDmg(e.x, e.y, total, isCrit ? '#ff5a4a' : noHitTier() >= 2 ? '#ffd700' : undefined, isCrit);
@@ -1144,7 +1181,12 @@
       case 'barrier': shieldT = 2.5; addParticles(player.x, player.y, '#fff3d6', 18, 180); SFX.barrier(); break;
       case 'stasis':
         freezeT = 3;
-        for (const e of enemies) addParticles(e.x, e.y, '#9fd0ff', 3, 90);
+        // DUSMANI DONDURAN SEY e.frz. Burasi yalnizca freezeT'yi yaziyordu ve
+        // freezeT hicbir yerde hareketi durdurmuyor: yetenek 680 altina
+        // satiliyor ama tamamen etkisizdi. Buzul gucuyle (POWERUPS.freeze)
+        // ayni yol: yalnizca O AN sahnede olanlar donar, yeni doganlar donmaz
+        // ("spawn durdu" hissi olusmasin diye bilincli bir karar).
+        for (const e of enemies) { e.frz = Math.max(e.frz || 0, 3); addParticles(e.x, e.y, '#9fd0ff', 3, 90); }
         addShake(6); SFX.stasis();
         break;
       case 'shock':
@@ -1324,13 +1366,11 @@
     // urunu performans: tek sprite, tek boyut, tek davranis.
     if (t >= REAPER_AT) return 'reaper';
     if (t >= WRAITH_AT) {
+      // NOT: buraya yalnizca WRAITH_AT <= t < REAPER_AT araliginda gelinir
+      // (12. dakika ve sonrasi yukarida donuyor). Eskiden burada t >= REAPER_AT
+      // icin ayri kollar vardi; hicbir zaman calismiyorlardi.
       const dk = (t - WRAITH_AT) / 60;
-      const pay = t >= REAPER_AT ? Math.min(0.92, 0.78 + dk * 0.012) : Math.min(0.80, 0.55 + dk * 0.05);
-      if (Math.random() < pay) {
-        if (t < REAPER_AT) return 'wraith';
-        // Kara hayaletin payi da zamanla artar
-        return Math.random() < Math.min(0.75, 0.35 + (t - REAPER_AT) / 60 * 0.05) ? 'reaper' : 'wraith';
-      }
+      if (Math.random() < Math.min(0.80, 0.55 + dk * 0.05)) return 'wraith';
       // Kalan az sayidaki dolgu dusman TEK DUZE olsun (kullanici istegi): gec oyunda
       // ceset kalabaligi degil, hayalet baskisi hissedilsin.
       return 'chaser';
@@ -1465,14 +1505,18 @@
       // TESELLİ ALTINI NADİR VE KÜÇÜK. Item beklemesi doluyken her seferinde
       // 2×10-17 altın veriliyordu; ölümcül evrede saniyede ~5 kez tetiklenip
       // TEK BAŞINA yerdeki altının %61ini üretiyordu (ölçüldü).
-      if (Math.random() < 0.12) addGold(x, y, 6 + Math.floor(rand(0, 6)));
+      // IKINCI OLCUM (20 dk, kaynak kaynak): %61'den %33'e inmisti ama HALA
+      // ekonominin en buyuk kalemiydi — oysa bu oyuncunun GORDUGU bir olay
+      // degil, "item beklemesi doluydu" diye verilen sessiz bir avuntu.
+      // Altin NADIRLIKTEN ve GORUNUR olaylardan gelmeli: sans 0.12 -> 0.07.
+      if (Math.random() < 0.07) addGold(x, y, 6 + Math.floor(rand(0, 6)), 0, 'teselli');
       return;
     }
     markItemDrop();
     const id = rollItem();
     if (id && itemDrops.length < DROP_CAP.item) itemDrops.push({ x, y, id, ph: 0 });
-    else if (id) addGold(x, y, 15);
-    else for (let k = 0; k < 3; k++) addGold(x + rand(-20, 20), y + rand(-20, 20), 12 + Math.floor(rand(0, 10)));
+    else if (id) addGold(x, y, 15, 0, 'item-tavan');
+    else for (let k = 0; k < 3; k++) addGold(x + rand(-20, 20), y + rand(-20, 20), 12 + Math.floor(rand(0, 10)), 0, 'item-yerine');
   }
   const randItem = () => rollItem() || Object.keys(ITEM_DEFS)[0];
   // ---- güç düşüşleri (powerup): nadir düşer, anlık büyük etki
@@ -1486,7 +1530,7 @@
     rage:   { name: 'Ember Rage',     color: '#ff5a4a', banner: '🔥 DAMAGE BURST!', apply() { rageT = 7; } },
     // ALTIN YAGMURU degeri difficulty ile sinirsiz buyuyordu: 15. dakikada tek
     // alimda 140+ altin veriyordu ve gucler saniyede birkac kez dusuyor. Ust sinir kondu.
-    gold:   { name: 'Gold Rain',      color: '#ffd700', banner: '💰 GOLD RAIN!',   apply() { const g = 30 + Math.min(45, Math.floor(difficulty)); goldRun += g; toast('+' + g + ' gold', true); for (let k = 0; k < 16; k++) addParticles(player.x, player.y, '#ffd700', 2, 260); } },
+    gold:   { name: 'Gold Rain',      color: '#ffd700', banner: '💰 GOLD RAIN!',   apply() { const g = 30 + Math.min(45, Math.floor(difficulty)); goldRun += g; altinSay('guc-altin-yagmuru', g); toast('+' + g + ' gold', true); for (let k = 0; k < 16; k++) addParticles(player.x, player.y, '#ffd700', 2, 260); } },
     nuke:   { name: 'Ash Storm',      color: '#ff8a3a', banner: '\u2604 ASH STORM!',    apply() { for (const en of enemies) if (!en.boss && en.type !== 'statue') hurtEnemy(en, 1e9, true); addShake(6); flash = 0.6; } }
   };
   // Powerup çekiliş AĞIRLIKLARI — dondurma bilerek çok nadir (oyunu durduruyor gibi hissettiriyor)
@@ -1502,7 +1546,15 @@
   // Yakindaki altini BIRLESTIR (bkz. yukaridaki not). MERGE_R yaricapindaki
   // bir parca varsa yeni nesne acilmaz, degeri artar.
   const GOLD_MERGE_R2 = 30 * 30;
-  function addGold(x, y, v, ph) {
+  // ALTIN KAYNAK SAYACI (yalnizca olcum acikken calisir; uretimde tek bir
+  // null kontrolu). 'kaynak' verilmezse 'bilinmeyen' sayilir.
+  function altinSay(kaynak, v) {
+    if (!OMUR) return;
+    const a = OMUR.__altin || (OMUR.__altin = {});
+    a[kaynak || 'bilinmeyen'] = (a[kaynak || 'bilinmeyen'] || 0) + v;
+  }
+  function addGold(x, y, v, ph, kaynak) {
+    altinSay(kaynak, v);
     // Yalnizca SON eklenenlere bak: ayni kesimden gelen parcalar zaten yan yana
     // dusuyor. Tum diziyi taramak, yogun sahnede her dususte O(n) demekti.
     const bas = Math.max(0, goldDrops.length - 12);
@@ -1524,8 +1576,9 @@
     // her seferinde ekran sarsilip agir cekime giriyordu: oyun kasiyor gibi
     // hissettiriyordu. Etki artik yalnizca kisa bir parlama.
     magnetAllT = 3.5; flash = Math.max(flash, 0.3);
-    pOut();
-    pIn('kozler');
+    // NOT: burada bir zamanlar pOut()/pIn('kozler') vardi. Bu fonksiyon CIZIM
+    // degil GUNCELLEME yolunda calisiyor; profil bolumunu ortasindan kesip
+    // hicbir zaman kapanmayan bir bolum aciyordu, yani olcumu bozuyordu.
     if (dm(32)) for (const m of motes) { const a = Math.atan2(player.y - m.y, player.x - m.x); m.vx = Math.cos(a) * 900; m.vy = Math.sin(a) * 900; }
     SFX.magnet();
   }
@@ -1538,7 +1591,7 @@
       meta.counters.statues++;
       if (meta.counters.statues >= 5) unlockAch('statue5');
       if (Math.random() < 0.55) dropItemAt(e.x, e.y);          // heykel: artik garanti degil
-      for (let k = 0; k < 5; k++) addGold(e.x + rand(-24, 24), e.y + rand(-24, 24), 4 + Math.floor(rand(0, 5)), rand(0, TAU));
+      for (let k = 0; k < 5; k++) addGold(e.x + rand(-24, 24), e.y + rand(-24, 24), 4 + Math.floor(rand(0, 5)), rand(0, TAU), 'heykel');
       if (Math.random() < 0.16 * luck) dropPower(e.x + 26, e.y);
       toast('Monolith shattered \u2014 item dropped!', true);
       return;
@@ -1557,7 +1610,7 @@
       if (altinDusHazir() && Math.random() < 0.6) {
         altinDusIsaretle();
         const yigin = e.type === 'reaper' ? 2 : 1;
-        for (let k = 0; k < yigin; k++) addGold(e.x + rand(-30, 30), e.y + rand(-30, 30), 3 + Math.floor(rand(0, 4)), rand(0, TAU));
+        for (let k = 0; k < yigin; k++) addGold(e.x + rand(-30, 30), e.y + rand(-30, 30), 3 + Math.floor(rand(0, 4)), rand(0, TAU), 'hayalet');
       }
       if (gucDusHazir() && Math.random() < 0.5 * luck) { dropPower(e.x + rand(-20, 20), e.y); gucDusIsaretle(); }
       if (Math.random() < (e.type === 'reaper' ? 0.10 : 0.03) * luck) dropItemAt(e.x, e.y);
@@ -1566,11 +1619,11 @@
     const big = e.type === 'brute' || e.type === 'elite' || e.type === 'juggernaut';
     if (big) {
       if (r < 0.12 && kalpDusHazir()) { hearts.push({ x: e.x, y: e.y, ph: 0 }); kalpDusIsaretle(); }
-      else if (r < 0.26) addGold(e.x, e.y, 8 + Math.floor(rand(0, 8)));
+      else if (r < 0.26) addGold(e.x, e.y, 8 + Math.floor(rand(0, 8)), 0, 'iri-dusman');
       if (gucDusHazir() && Math.random() < 0.10 * luck) { dropPower(e.x, e.y); gucDusIsaretle(); }
       if (e.type === 'elite' && Math.random() < 0.18) dropItemAt(e.x, e.y);
     } else {
-      if (r < 0.03) addGold(e.x, e.y, 3 + Math.floor(rand(0, 4)));
+      if (r < 0.03) addGold(e.x, e.y, 3 + Math.floor(rand(0, 4)), 0, 'dusman');
       if (gucDusHazir() && Math.random() < 0.02 * luck) { dropPower(e.x, e.y); gucDusIsaretle(); }
     }
   }
@@ -1581,7 +1634,7 @@
     const have = runItems.find(it => it.id === id);
     if (have) {
       if (have.lvl < 5) { have.lvl++; toast(tr(ITEM_DEEFS_NAME(id)) + ' Lv ' + have.lvl + '!', true); SFX.buy(); }
-      else { goldRun += 20; toast(tr(ITEM_DEEFS_NAME(id)) + ' already Lv5 \u2014 +20 gold', true); SFX.buy(); }
+      else { goldRun += 20; altinSay('item-max', 20); toast(tr(ITEM_DEEFS_NAME(id)) + ' already Lv5 \u2014 +20 gold', true); SFX.buy(); }
     } else if (runItems.length < 3) {
       runItems.push({ id, lvl: 1 });
       if (runItems.length === 3) unlockAch('items3');
@@ -1589,7 +1642,7 @@
     } else if (itemSkips >= ITEM_SKIP_MAX) {
       // Reddetme hakkı bitti: bir daha "hangisini bırakacaksın?" diye SORMA.
       // (10dk+ sürekli açılıp oyunu kesiyordu.) Item altına çevrilir.
-      goldRun += 30; toast(tr(ITEM_DEEFS_NAME(id)) + ' \u2192 +30 gold (loadout locked)', true); SFX.buy();
+      goldRun += 30; altinSay('item-kilitli', 30); toast(tr(ITEM_DEEFS_NAME(id)) + ' \u2192 +30 gold (loadout locked)', true); SFX.buy();
     } else {
       pendingItem = id; state = 'itemswap'; SFX.ui();
     }
@@ -1605,7 +1658,7 @@
   function skipSwap() {
     if (state !== 'itemswap') return;
     itemSkips++;
-    goldRun += 25;
+    goldRun += 25; altinSay('item-atlama', 25);
     const kalan = ITEM_SKIP_MAX - itemSkips;
     toast(kalan > 0 ? 'Item skipped \u2014 +25 gold  (skips left: ' + kalan + ')'
                     : 'Loadout locked \u2014 no new items will drop, existing ones level up', true);
@@ -1833,9 +1886,9 @@
     hearts.push({ x: e.x + rand(-30, 30), y: e.y + rand(-30, 30), ph: 0 });
     chests.push({ x: e.x, y: e.y, ph: 0 });
     dropItemAt(e.x + rand(-40, 40), e.y + rand(-40, 40));   // boss ganimeti garanti kalır (nadir ve hak edilmiş)
-    for (let k = 0; k < 6; k++) addGold(e.x + rand(-40, 40), e.y + rand(-40, 40), 10 + Math.floor(rand(0, 10)));
+    for (let k = 0; k < 6; k++) addGold(e.x + rand(-40, 40), e.y + rand(-40, 40), 10 + Math.floor(rand(0, 10)), 0, 'boss');
     const g = 60 + e.tier * 30;
-    goldRun += g;
+    goldRun += g; altinSay('boss', g);
     toast('+' + g + ' gold \u2014 ' + tr(e.name) + ' defeated!', true);
     SFX.over(); SFX.lvl();
   }
@@ -2086,7 +2139,6 @@
     // ONEK AYRI CEVRILIR: adres eklenince birlesik dize tabloda bulunamiyor.
     askText('SERVER ADDRESS', 'Leave empty to auto-detect: ' + API_FALLBACK, meta.api || '', 60, null, v => {
       meta.api = v ? v.replace(/\/$/, '') : null; saveMeta();
-      meta.online = meta.online && meta.api === null ? meta.online : meta.online;   // profil korunur
       toast('Server: ' + (meta.api || 'automatic'), true); SFX.buy();
     });
   }
@@ -2200,6 +2252,17 @@
     20: { txt: 'LEVEL 20 \u2014 Free Black Hole + full heal', col: '#b388ff', apply() { player.hp = player.maxHp; vortices.push({ x: player.x, y: player.y, t: 2, r: 300 }); } },
     25: { txt: 'LEVEL 25 \u2014 Permanent 15% damage + crit +10%', col: '#ffd700', apply() { runBuffs.dmg = (runBuffs.dmg || 0) + 0.15; player.crit = (player.crit || 0) + 0.1; } }
   };
+  // SEVIYE ODULU IYILESMESI — SOGUTMALI.
+  // OLCULDU: 16. dakikada oyuncu saniyede ~4 seviye atliyor. 'Her sey makste'
+  // teselli iyilesmesi (+30) ve tekrarlayan kilometre tasi iyilesmesi bu hizda
+  // saniyede 200+ cana donusuyor ve can calma tavanini (%30 maxHp/sn) anlamsiz
+  // kiliyordu. Normal oyunda seviye 10-30 saniyede bir geliyor, yani 4 saniyelik
+  // sogutma hicbir sey degistirmiyor; yalnizca olumcul evredeki istismari kesiyor.
+  function svIyilesme(miktar) {
+    if (svIyiCd > 0) return;
+    svIyiCd = 4;
+    player.hp = Math.min(player.maxHp, player.hp + miktar);
+  }
   function levelUp() {
     xp -= xpNext; level++;
     if (level >= 20) unlockAch('lvl20');
@@ -2209,7 +2272,11 @@
     addParticles(player.x, player.y, '#ffe9a8', 26, 270);
     addShake(2); SFX.lvl();   // gec oyunda saniyede birkac seviye atlaniyor
     // kilometre taşı
-    const ms = MILESTONES[level] || (level > 25 && level % 5 === 0 ? { txt: 'LEVEL ' + level + ' \u2014 Permanent 5% damage + full heal', col: '#ffd700', apply() { runBuffs.dmg = (runBuffs.dmg || 0) + 0.05; player.hp = player.maxHp; } } : null);
+    // TEKRARLAYAN KILOMETRE TASI: 'tam iyilesme' SINIRSIZ BIR CAN KAYNAGIYDI.
+    // OLCULDU: 16. dakikada oyuncu saniyede ~4 seviye atliyor, yani her ~1.2
+    // saniyede bir tam iyilesme aliyordu; can calma tavani (%30 maxHp/sn) hicbir
+    // sey ifade etmiyordu. Odul hissi kalsin diye SINIRLI bir iyilesmeye cevrildi.
+    const ms = MILESTONES[level] || (level > 25 && level % 5 === 0 ? { txt: 'LEVEL ' + level + ' \u2014 Permanent 5% damage + 25% healing', col: '#ffd700', apply() { runBuffs.dmg = (runBuffs.dmg || 0) + 0.05; svIyilesme(player.maxHp * 0.25); } } : null);
     // ÖNEK ÇEVİRİYİ BOZUYORDU: '★ ' + metin birleşimi tablodaki anahtarla
     // eşleşmiyor, kelime-parçası yolu da 6 kelimeden uzun dizelerde çalışmıyor.
     // Sonuç: Türkçe seçiliyken kilometre taşı pankartı İngilizce çıkıyordu.
@@ -2220,9 +2287,9 @@
       // HER SEY MAKSTA: eskiden burada `state` 'upgrade'de takili kalip oyunu
       // kitliyordu (kart ekrani acik ama secenek yok). Artik kosu devam eder ve
       // seviye bosa gitmesin diye kalici odul verilir.
-      player.hp = Math.min(player.maxHp, player.hp + 30);
+      svIyilesme(30);
       runBuffs.dmg = (runBuffs.dmg || 0) + 0.06;
-      goldRun += 3;   // gec oyunda saniyede birkac seviye atlaniyor
+      goldRun += 3; altinSay('seviye-makste', 3);   // gec oyunda saniyede birkac seviye atlaniyor
       state = 'play';
       // METIN KODLA UYUSMUYORDU: "+40 gold" yaziyordu ama verilen 6 altin.
       showBanner('\u2605 ALL UPGRADES MAXED \u2014 +6% damage, +6 gold', '#ffd700');
@@ -2353,6 +2420,7 @@
 
     if (itemDropCd > 0) itemDropCd -= dt;
     lsButce = player.maxHp * 0.30 * dt;          // saniyede azami canin %30u
+    if (svIyiCd > 0) svIyiCd -= dt;
     if (gucDusCd > 0) gucDusCd -= dt;
     if (altinDusCd > 0) altinDusCd -= dt;
     if (kalpDusCd > 0) kalpDusCd -= dt;
@@ -2816,7 +2884,17 @@
         comboN++; comboT = 2;
         score += Math.round(e.score * (1 + Math.min(comboN, 20) * 0.06));
         unlockAch('first');
-        if (player.killHeal) player.hp = Math.min(player.maxHp, player.hp + player.killHeal);   // Vampir Közü
+        // VAMPIR KOZU DE AYNI IYILESME BUTCESINE TABI.
+        // OLCULDU: 16. dakikada tam build 1 saniyede 384 can geri kazaniyordu —
+        // azami cani 385, yani can calma tavani (%30/sn = 115) UC KAT asiliyordu.
+        // Sebep: 'oldurme basina +3 can' kart basina birikip 5. seviyede +15
+        // oluyor ve olumcul evrede saniyede ~30 dusman oluyor -> 450 can/sn,
+        // hicbir tavana takilmadan. Can calmayla AYNI butceyi paylassin.
+        if (player.killHeal && lsButce > 0) {
+          const iyi = Math.min(player.killHeal, lsButce);
+          lsButce -= iyi;
+          player.hp = Math.min(player.maxHp, player.hp + iyi);
+        }
         if (kills >= 100) unlockAch('k100');
         if (comboN >= 15) unlockAch('combo15');
         if (e.boss) { onBossDeath(e); continue; }
@@ -2845,7 +2923,7 @@
           chests.push({ x: e.x, y: e.y, ph: 0 });
           dropItemAt(e.x + rand(-30, 30), e.y);
           hearts.push({ x: e.x + rand(-30, 30), y: e.y, ph: 0 });
-          for (let k = 0; k < 12; k++) addGold(e.x + rand(-40, 40), e.y + rand(-40, 40), 10 + Math.floor(rand(0, 12)));
+          for (let k = 0; k < 12; k++) addGold(e.x + rand(-40, 40), e.y + rand(-40, 40), 10 + Math.floor(rand(0, 12)), 0, 'hazine');
           SFX.milestone();
         }
         // patlayıcı elit: ölünce nova (özellik 6)
@@ -3017,7 +3095,12 @@
   }
   function langName(id) { const l = LANGS.find(x => x.id === id); return l ? l.name : 'English'; }
   function setLang(id) {
-    meta.lang = id; trCache = new Map(); saveMeta();
+    meta.lang = id; trCache = new Map();
+    // Satir kirilimi onbellegi de dile bagli: eski dilin kayitlari artik olu.
+    // (try: wrapOnbellek asagida tanimli; bu fonksiyon her zaman ondan SONRA
+    // cagriliyor ama modul kurulumu sirasinda cagrilirsa TDZ hatasi vermesin.)
+    try { wrapOnbellek.clear(); } catch (e) {}
+    saveMeta();
   }
   function tr(v) {
     if (typeof v !== 'string' || !v) return v;
@@ -3952,43 +4035,54 @@
     }
     return out;
   }
-  // Satir sayisini CIZMEDEN hesapla (yerlesim karari icin).
-  function wrapSatir(text, maxW) {
+  // ---- SATIR KIRILIMI ONBELLEGI -------------------------------------------
+  // OLCULDU (headless, kare basina ctx.measureText cagrisi):
+  //   Rehber 2.373 cagri / 95.000 karakter · Basarimlar 932 · Kalici Gucler 354
+  // Bu isin tamami her karede yeniden yapiliyordu ve sonuc hep AYNI: metin,
+  // genislik ve font degismiyor. Ustelik wrapFit puntoyu kucultmek icin
+  // wrapSatir'i defalarca cagiriyor, sonra wrapText ayni hesabi bir kez daha
+  // yapiyordu. Kirilim artik (dil + font + genislik + metin) anahtariyla
+  // saklaniyor; ilk kareden sonra measureText neredeyse hic cagrilmiyor.
+  const wrapOnbellek = new Map();
+  function wrapDizeler(text, maxW) {
+    // Dil anahtarin ICINDE: tr() ciktisi dile gore degisiyor.
+    const anahtar = (meta.lang || 'en') + '|' + ctx.font + '|' + Math.round(maxW) + '|' + text;
+    const v = wrapOnbellek.get(anahtar);
+    if (v) return v;
     const p = wrapParcala(tr(text));
-    let line = '', n = 1;
+    const satirlar = [];
+    let line = '', dongu = 0;
     for (const par of p) {
       const dene = line + par.s;
       if (line && ctx.measureText(dene).width > maxW) {
-        n++;
-        line = par.bosluk ? '' : par.s;
-      } else line = dene;
-      while (ctx.measureText(line).width > maxW && line.length > 1) {
-        let kes = line.length - 1;
-        while (kes > 1 && ctx.measureText(line.slice(0, kes)).width > maxW) kes--;
-        line = line.slice(kes); n++;
-      }
-    }
-    return n;
-  }
-  function wrapText(text, x, y, maxW, lh) {
-    const p = wrapParcala(tr(text));
-    let line = '', yy = y;
-    for (const par of p) {
-      const dene = line + par.s;
-      if (line && ctx.measureText(dene).width > maxW) {
-        ctx.fillText(line, x, yy); yy += lh;
+        satirlar.push(line); dongu++;
         line = par.bosluk ? '' : par.s;      // satir basindaki bosluk atilir
       } else line = dene;
       // Tek bir parca bile sigmiyorsa (uzun URL, bilesik kelime) zorla kir.
       while (ctx.measureText(line).width > maxW && line.length > 1) {
         let kes = line.length - 1;
         while (kes > 1 && ctx.measureText(line.slice(0, kes)).width > maxW) kes--;
-        ctx.fillText(line.slice(0, kes), x, yy); yy += lh;
+        satirlar.push(line.slice(0, kes)); dongu++;
         line = line.slice(kes);
       }
     }
-    if (line) ctx.fillText(line, x, yy);
-    return yy;
+    // 'kuyruk' son (kirilmamis) satir: eskiden yy ARTIRILMADAN ciziliyordu,
+    // wrapText'in donus degeri buna bagli — birebir korunuyor.
+    const out = { satirlar: line ? satirlar.concat([line]) : satirlar, dongu, n: 1 + dongu };
+    if (wrapOnbellek.size > 3000) wrapOnbellek.clear();
+    wrapOnbellek.set(anahtar, out);
+    return out;
+  }
+  // Satir sayisini CIZMEDEN hesapla (yerlesim karari icin).
+  function wrapSatir(text, maxW) { return wrapDizeler(text, maxW).n; }
+  function wrapText(text, x, y, maxW, lh) {
+    const w = wrapDizeler(text, maxW);
+    let yy = y;
+    for (let i = 0; i < w.satirlar.length; i++) {
+      ctx.fillText(w.satirlar[i], x, yy);
+      if (i < w.dongu) yy += lh;
+    }
+    return y + w.dongu * lh;
   }
   // Blogu VERILEN YUKSEKLIGE sigdir: gerekirse puntoyu kademeli kucult.
   // Ceviriler Ingilizce'den %30-50 uzun olabiliyor (RU/FR/DE).
@@ -4302,10 +4396,19 @@
   const dm = b => (DRAW_MASK & b) !== 0;
   const profAcc = {}, profN = { n: 0 };
   let profT0 = 0, profKey = '';
-  function pIn(k) { if (!PROF) return; profKey = k; profT0 = performance.now(); }
+  // NOT: bolumler IC ICE GECMEZ. pIn acik olan bolumu once kapatir; yoksa
+  // (eskiden oldugu gibi) 'girdaplar' ve 'mermiler' bolumleri hic kapanmadan
+  // uzerlerine yazilip sureleri kayboluyor, 'dunya' ise ortasindan kesiliyordu.
+  function pIn(k) { if (!PROF) return; if (profKey) pOut(); profKey = k; profT0 = performance.now(); }
+  // ORTALAMA DEGIL ORTANCA. Toplam/kare hesabi tek bir takilmayla (arka plan
+  // sekmesi, GC, pencere olayi) tamamen bozuluyordu: toplam kare suresi 2.7 ms
+  // olcusen bir sahnede 'dusmanlar' bolumu 16.5 ms okuyordu. Ornekler saklanip
+  // ortanca aliniyor; aykiri degerler sonucu kacirmiyor.
+  const PROF_ORNEK = 600;
   function pOut() {
     if (!PROF || !profKey) return;
-    profAcc[profKey] = (profAcc[profKey] || 0) + (performance.now() - profT0);
+    const a = profAcc[profKey] || (profAcc[profKey] = []);
+    if (a.length < PROF_ORNEK) a.push(performance.now() - profT0);
     profKey = '';
   }
   let SCORCH_TEX = null;
@@ -4525,7 +4628,8 @@
         glow(m.x, m.y, 2.5, '#b9ffe4', 0.8);
       }
     }
-    pOut();
+    // 'ganimet': buraya kadar cizilen her sey (is izi, kukla, kalp, sandik,
+    // altin, tuccar, item, guc, koz). pIn acik bolumu kendisi kapatiyor.
     pIn('girdaplar');
     for (const v of vortices) {
       ctx.strokeStyle = '#b388ff'; ctx.lineWidth = 3;
@@ -4644,6 +4748,10 @@
     }
     ctx.globalAlpha = 1; ctx.textAlign = 'left';
     ctx.globalCompositeOperation = 'lighter';
+    // Cagiran taraf pIn('dunya') ile girip pOut() ile cikiyor; buradaki leaf
+    // bolumler onu kapattigi icin dengeyi yeniden kur (yoksa cagiranin pOut'u
+    // en son leaf'i ikinci kez kapatiyordu).
+    pIn('dunya');
   }
 
   // ---- UI parçaları
@@ -4815,7 +4923,12 @@
     ctx.globalCompositeOperation = 'lighter';
     const pcy = H * 0.48;
     const pcr = 30 + Math.sin(menuT * 2.2) * 2;           // önizleme yarıçapı (sprite ~5x çizilir)
-    drawPlayerShape(rightCx, pcy, pcr, meta.skin, menuT, 0, 0, mx, my, charDef().atk);
+    // SILAH SABIT YONE BAKAR. Fareyi takip edince kilic/yay asagi donup tam
+    // altindaki karakter ADININ uzerine biniyordu (menu, oyuncunun gordugu ILK
+    // ekran). Profil ekrani da ayni sebeple sabit yon kullaniyor.
+    // Nisan YUKARI-SAGA: drawWeapon kilici bakis acisinin 0.8 radyan (46 derece)
+    // ALTINA cizyor; yatay nisanda uc asagi inip adin uzerine geliyordu.
+    drawPlayerShape(rightCx, pcy, pcr, meta.skin, menuT, 0, 0, rightCx + 70, pcy - 60, charDef().atk);
     if (Math.random() < 0.35) particles.push({ x: rightCx + rand(-18, 18), y: pcy, vx: rand(-18, 18), vy: rand(-70, -30), life: rand(0.5, 1.2), max: 1.2, color: meta.skin.color, r: rand(1, 3) });
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -4825,7 +4938,9 @@
     }
     ctx.globalCompositeOperation = 'source-over';
     // seçili karakterin adı — sprite'ın ALTINDA (çakışma yok; sprite yüksekliği ~r*5)
-    const nameY = pcy + pcr * 2.9 + 26;
+    // AD, SILAHIN ERISIMININ ALTINDA. drawWeapon govde yaricapinin 2.6 katina
+    // kadar uzaniyor (kilic ~125 px); eski pay (pcr*2.9 + 26) buna yetmiyordu.
+    const nameY = pcy + pcr * 3.6 + 26;
     ctx.textAlign = 'center';
     ctx.fillStyle = charDef().icon; ctx.font = '18px ' + HF;
     ctx.fillText(charDef().name.toUpperCase(), rightCx, nameY);
@@ -4914,7 +5029,9 @@
     // sol: önizleme + isim
     const lx = px + 130, ly = py + 140;
     // sprite r*5 genişlikte çiziliyor: r=30 (150px) isim yazısının üstüne biniyordu
-    drawPlayerShape(lx, ly, 20, meta.skin, menuT, 0, 0, lx + 60, ly + 10, charDef().atk);   // silah sabit yöne baksın (fareyi takip edince panelden taşıyor)
+    // Silah sabit YUKARI-SAGA baksin: fareyi takip edince panelden tasiyor,
+    // yatay nisanda ise ucu asagi inip altindaki isim yazisina giriyor.
+    drawPlayerShape(lx, ly, 20, meta.skin, menuT, 0, 0, lx + 60, ly - 45, charDef().atk);
     ctx.globalCompositeOperation = 'source-over';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#eaf1ff'; ctx.font = '700 20px system-ui';
@@ -5143,15 +5260,26 @@
     altBaslik(tr('STATS'), x1, basY, colW, '#ffb347');
     const mit = Math.max(0.4, 1 - (player.armor || 0) - 0.07 * itemLvl('shell'));
     const kritY = Math.round((player.crit || 0) * 100);
+    // ETKIN DEGERLER. Bu sutun `player.*` alanlarini ham okuyordu; oysa itemler
+    // ve magaza bonuslari o alanlara YAZMIYOR, kullanim yerinde carpan olarak
+    // uygulaniyor. Sonuc: Kan Halkasi kusanmis oyuncu 'CAN CALMA %0.0' goruyor,
+    // Alev Kalbi Sv5 aliyor ama HASAR sayisi kipirdamiyordu. ZIRH satiri zaten
+    // dogru hesapliyordu \u2014 digerleri de ayni mantiga getirildi.
+    const etkinHasar = player.damage * (1 + 0.12 * itemLvl('fheart')) *
+      (1 + (runBuffs.dmg || 0)) * (1 + 0.06 * itemLvl('venom'));
+    const etkinAtes = player.fireRate * (1 - 0.05 * itemLvl('swift'));
+    const etkinHiz = player.speed * (1 + 0.08 * itemLvl('wind'));
+    const etkinCalma = (player.ls || 0) + 0.02 * itemLvl('blood');
+    const etkinYenilenme = (player.regen || 0) + 0.6 * itemLvl('phoenix');
     const stat = [
-      ['DAMAGE', Math.round(player.damage)],
-      ['FIRE RATE', (1 / Math.max(0.01, player.fireRate)).toFixed(1) + '/s'],
+      ['DAMAGE', Math.round(etkinHasar)],
+      ['FIRE RATE', (1 / Math.max(0.01, etkinAtes)).toFixed(1) + '/s'],
       ['MAX HEALTH', Math.round(player.maxHp)],
-      ['MOVE SPEED', Math.round(player.speed)],
+      ['MOVE SPEED', Math.round(etkinHiz)],
       ['CRIT', kritY + '%' + (kritY > 100 ? '  \u00D7' + (2.5 + (kritY - 100) / 100 * 2).toFixed(1) : '')],
       ['ARMOR', Math.round((1 - mit) * 100) + '%'],
-      ['LIFESTEAL', ((player.ls || 0) * 100).toFixed(1) + '%'],
-      ['REGEN', (player.regen || 0) + '/s'],
+      ['LIFESTEAL', (etkinCalma * 100).toFixed(1) + '%'],
+      ['REGEN', (Math.round(etkinYenilenme * 10) / 10) + '/s'],
       ['ORBS', player.orbs || 0],
       ['MAGNET', player.magnet || 0]
     ];
@@ -5287,7 +5415,7 @@
     const cx0 = kx + kw / 2, cy0 = ky + 100;
     drawAura(cx0, cy0, 52, meta.skin.shape, meta.skin.color, menuT, Math.sin(menuT * 1.4) * 90, 0);
     drawPlayerShape(cx0, cy0, 21 + Math.sin(menuT * 2.5) * 1.2, meta.skin, menuT, Math.sin(menuT) * 40, 0,
-      cx0 + 70, cy0 + 10, charDef().atk);
+      cx0 + 70, cy0 - 45, charDef().atk);   // yukari-saga nisan: silah alttaki yaziya girmesin
     ctx.globalCompositeOperation = 'source-over';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#eaf1ff'; ctx.font = '15px ' + HF;
@@ -5778,7 +5906,7 @@
     ctx.fillText('More enemies = more XP, gold and loot. But surviving gets much harder.', W / 2, cy + 84);
     if (challengeMul > 1) {
       ctx.fillStyle = '#ffd700'; ctx.font = '13px ' + HF;
-      ctx.fillText('ALREADY ACCEPTED \u2014 accepting again does not stack', W / 2, cy + 110);
+      ctx.fillText('ALREADY ACCEPTED \u2014 accepting again doubles it further', W / 2, cy + 110);
     }
     ctx.textAlign = 'left';
     const bw2 = 260, gap = 26;
@@ -6695,8 +6823,11 @@
       prof(v) { PROF = !!v; for (const k in profAcc) delete profAcc[k]; profN.n = 0; },
       drawMask(m) { DRAW_MASK = m === undefined ? 255 : m; return DRAW_MASK; },
       profRead() {
-        const out = {}, n = Math.max(1, profN.n);
-        for (const k in profAcc) out[k] = +(profAcc[k] / n).toFixed(3);
+        const out = {};
+        for (const k in profAcc) {
+          const a = profAcc[k].slice().sort((x, y) => x - y);
+          out[k] = a.length ? +a[a.length >> 1].toFixed(3) : 0;      // ORTANCA
+        }
         out['_kare'] = profN.n;
         return out;
       },
@@ -6806,6 +6937,10 @@
       suppressMerchant(v) { merchSuppressed = !!v; },
       merchant() { merchants.push({ x: player.x + 30, y: player.y, ph: 0 }); },
       godhp() { player.maxHp = 100000; player.hp = 100000; },
+      // OLCUM ICIN DOKUNULMAZLIK. godhp() maxHp'yi KALICI olarak 100.000 yapiyor
+      // ve "oyuncu oluyor mu" / "can calma tavani" olcumlerini gecersiz kiliyor.
+      // Bu ise oyunun kendi dokunulmazlik sayacini kullanir: hicbir degeri bozmaz.
+      invuln(sn) { invulnT = sn === undefined ? 5 : sn; player.hp = player.maxHp; },
       // ölçüm: gelen hasarın oyuncuya YANSIYAN oranı (zırh + Taş Kabuk, taban 0.4).
       // Denge ölçümünde "düşman kaç vuruşta öldürür" sorusunun cevabı buna bağlı.
       mitig() { return +Math.max(0.4, 1 - (player.armor || 0) - 0.07 * itemLvl('shell')).toFixed(3); },
@@ -6837,8 +6972,16 @@
         // Oyuncunun saniyedeki TOPLAM hasar üretimi (tüm düşmanlara). Sahnenin
         // dolup dolmayacağını bu belirliyor: gelen toplam can bunu aşarsa tavan
         // dolar ve bir daha boşalmaz.
-        const sn = Math.max(0.001, time - (OMUR.__t0 || time));
+        // `OMUR.__t0 || time` YANLISTI: sayac kosu basinda aciliyor ve __t0 = 0
+        // oluyor; 0 falsy oldugu icin ifade `time`e dusup sn'yi 0.001 yapiyordu.
+        // Sonuc: saniyelik hasar 1000 KAT buyuk okunuyordu (47/sn yerine 2.8 milyon)
+        // ve "oyuncu absurt hasar veriyor" diye yanlis bir teshise goturuyordu.
+        const t0 = OMUR.__t0 === undefined ? time : OMUR.__t0;
+        const sn = Math.max(0.001, time - t0);
         out.__hasarSn = Math.round((OMUR.__hasar || 0) / sn);
+        out.__altin = OMUR.__altin || {};
+        out.__enBuyuk = Math.round(OMUR.__enBuyuk || 0);
+        out.__enBuyukTip = OMUR.__enBuyukTip || null;
         return out;
       },
       dps(secs) {                                     // hasar çıktısı ölçümü: tek kukla düşmana X sn ateş
@@ -6860,6 +7003,10 @@
         upgrades: Object.assign({}, upLvls),
         choices: choices.map(c => c.name),
         kor: meta.gold, gold: meta.gold, goldRun, loadout: meta.loadout.slice(),
+        // KUSANILAN degil SAHIP OLUNAN yetenekler: loadout satin alinmamis bir id
+        // de tutabiliyor. Test "yetenek gercekten acildi mi" diye buna bakmali,
+        // yoksa parasi yetmediginde sessizce bos yere geciyor.
+        skills: meta.skills.slice(),
         challengeMul, itemSkips, banishLeft, freeRerolls, revivesLeft,
         banished: Object.keys(banished),
         char: meta.selChar, items: runItems.map(it => it.id + ':' + it.lvl),
@@ -6896,6 +7043,14 @@
         sandik: chests.length, is: scorch.length, iz: trailZones.length, girdap: vortices.length,
         halka: rings.length, nova: novas.length, mermi: bullets.length, dmermi: ebullets.length,
         koz: motes.length, toast: toasts.length, trCache: trCache.size } };
+    },
+    // test: oyuncunun TUM sayisal alanlari. state() yalnizca bir avuc alan
+    // gosteriyor; "bu kart gercekten bir sey degistiriyor mu" denetimi eksik
+    // alanlar yuzunden yanlislikla KIRMIZI yaniyordu (fireRate, pierce, cdr...).
+    peekPlayer() {
+      const out = {};
+      for (const k in player) { const v = player[k]; if (typeof v === 'number' || typeof v === 'boolean') out[k] = v; }
+      return out;
     },
     peek() { return enemies.map((e, i) => ({ i, type: e.type, hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), mod: e.mod || null, gen: e.gen || 0, boss: !!e.boss, x: Math.round(e.x), y: Math.round(e.y), r: Math.round(e.r), dmg: Math.round(e.dmg || 0) })); },
     // çizim/simülasyon hatası sayacı — sürüm öncesi regresyon testi için

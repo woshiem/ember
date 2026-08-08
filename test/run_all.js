@@ -36,6 +36,18 @@ const jobs = [
   ['layout.js', ['424242'], here],
   // GORSEL VARLIK: ikonu olmayan kart/magaza urunu SESSIZCE bos daire ciziyor.
   ['assets.js', [], here],
+  // AKTIF YETENEKLER: yedisi de hic test edilmiyordu ve 'Time Freeze' (680 altin)
+  // hicbir seyi dondurmuyordu. Her yetenek ACIKLAMASINDAKI etkiyle olculur.
+  ['skills.js', [], here],
+  // "Bu kart/item/kalici guc GERCEKTEN bir sey yapiyor mu?" — sessizce hicbir
+  // sey yapmayan bir yukseltme hicbir testi kirmaz, sadece oyuncuyu aldatir.
+  ['effects.js', [], here],
+  // KAYIT DAYANIKLILIGI: bozuk/eksik/eski kayitla acilis. (Eski testte
+  // "bozuk JSON cokme yapmaz" satiri KOSULSUZ true idi — hicbir sey olcmuyordu.)
+  ['save.js', [], here],
+  // DENGE DEGISMEZLERI: olum kacinilmaz mi, dusman ulasabiliyor mu, iyilesme
+  // tavani duruyor mu, ganimet seli var mi. Hepsi gecmiste GERCEK birer hataydi.
+  ['balance.js', [], here],
   // Bug avcisi: uzun kosu + rastgele girdi, her karede degismez kontrolu.
   ['fuzz.js', ['12', '12345'], here],
   ['fuzz.js', ['12', '424242'], here],
