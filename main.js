@@ -4041,8 +4041,17 @@
     const rawFill = ctx.fillText.bind(ctx), rawStroke = ctx.strokeText.bind(ctx);
     ctx.fillText = function (t, x, y, mw) { return mw === undefined ? rawFill(tr(t), x, y) : rawFill(tr(t), x, y, mw); };
     ctx.strokeText = function (t, x, y, mw) { return mw === undefined ? rawStroke(tr(t), x, y) : rawStroke(tr(t), x, y, mw); };
+    // OYUNCU ADI CEVRILMEZ. Sarmalayici HER metni tr()'den geciriyor; oyuncunun
+    // kendi yazdigi ad da buna dahildi. tr() kisa metinlerde kelime-parcasi
+    // ikamesi yapiyor, yani 'Gold Hunter' adli bir arkadas Turkce'de
+    // 'Altın Hunter' olarak goruluyordu. Kullanici verisi (isim, arkadas kodu)
+    // bu yoldan cizilmeli.
+    ctx.hamMetin = function (t, x, y) { return rawFill(String(t), x, y); };
     ctx.__trWrapped = true;
   })();
+  // Kullanici verisi icin: cizim ve OLCUM ayni ham metni kullanir.
+  const hamYaz = (t, x, y) => ctx.hamMetin(t, x, y);
+  const hamOlc = (t) => ctx.measureText(String(t)).width;
 
   // METIN KAYDIRMA — CJK dahil, BOSLUKLARI KORUYARAK.
   //
@@ -5090,7 +5099,7 @@
     ctx.globalCompositeOperation = 'source-over';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#eaf1ff'; ctx.font = '700 20px system-ui';
-    ctx.fillText(meta.name, lx, ly + 78);
+    hamYaz(meta.name, lx, ly + 78);   // oyuncu adi cevrilmez
     ctx.textAlign = 'left';
     button(lx - 76, ly + 94, 152, 32, 'Change name', 'editname', null, '#7bd8ff');
     // GÖRÜNÜM buradan açılır: ana menüde ayrı bir sekmeyi hak etmiyordu, üstelik
@@ -5162,20 +5171,38 @@
         // '+N — Siralamaya bak' SON SUTUNUN SAGINDAN basliyordu: dort arkadas
         // varken kutunun ve PANELIN disina tasiyordu. Artik kutunun sag kenarina
         // yaslaniyor ve fazlasi varken yalnizca UC arkadas listeleniyor.
-        const yer = pw - 360;
-        // Fazlasi varsa YALNIZCA IKI ad: uzun dillerde '+N — Siralamaya bak'
-        // ucuncu adin uzerine biniyordu (1024 px genislikte).
-        const adet = fr.length > 4 ? 2 : fr.length;
+        // KAC AD SIGDIGINI OLCEREK BUL. Eskiden sabit iki kural vardi: adim
+        // 130 px (yer/4) ve 'dortten fazlaysa yalnizca IKI ad'. Sonuc: alti
+        // arkadasi olan oyuncu genis bir kutunun sol yarisinda iki isim,
+        // sagda '+4' goruyordu — arasi bombos. Artik her ad GERCEK genisligiyle
+        // olculup sigdigi kadar yazilyor; '+N' etiketine yer ayriliyor.
+        // Kutu gx'ten baslayip (pw-306) genisliginde; '+N' etiketi ONUN sag
+        // kenarina hizalanir (eskiden 54 px iceride bitiyordu ve satirin sagi
+        // bos kaliyordu).
+        const kutuW = pw - 306, sagKenar = gx + kutuW - 16;
+        const kalanEt = (n) => '+' + n + ' — ' + tr('see Leaderboard');
+        const ARA = 20;
+        const satirlar = fr.map(f => f.name + ' — ' + (f.best || 0));
+        let adet = 0, gen = 0;
+        for (let i = 0; i < satirlar.length; i++) {
+          // Adlar HAM cizilir (bkz. hamYaz): olcum de ham olmali.
+          const w = hamOlc(satirlar[i]) + ARA;
+          // Hepsi sigmiyorsa saga '+N' etiketi gelecek: ona da yer birak.
+          const rez = (i + 1 < satirlar.length) ? ctx.measureText(tr(kalanEt(satirlar.length - i - 1))).width + 16 : 0;
+          if (gen + w + rez > kutuW - 32) break;
+          gen += w; adet++;
+        }
+        if (adet === 0 && satirlar.length) adet = 1;      // en az bir ad gorunsun
         let fx2 = gx + 16;
         for (let i = 0; i < adet; i++) {
           ctx.fillStyle = '#eaf1ff';
-          ctx.fillText(fr[i].name + ' — ' + (fr[i].best || 0), fx2, fy + 62);
-          fx2 += yer / 4;
+          hamYaz(satirlar[i], fx2, fy + 62);
+          fx2 += hamOlc(satirlar[i]) + ARA;
         }
         if (fr.length > adet) {
           ctx.textAlign = 'right';
           ctx.fillStyle = '#7f93b8';
-          ctx.fillText('+' + (fr.length - adet) + ' — ' + tr('see Leaderboard'), gx + yer, fy + 62);
+          ctx.fillText(kalanEt(fr.length - adet), sagKenar, fy + 62);
           ctx.textAlign = 'left';
         }
       }
@@ -5197,7 +5224,13 @@
     const chh = Math.min(168, (ph - 190 - gap * (rows - 1)) / rows);
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i], def = SKILL_DEFS[id];
-      const x = px + 28 + (i % cols) * (cw2 + gap), y = py + 84 + Math.floor(i / cols) * (chh + gap);
+      // EKSIK SON SATIR ORTALANIR. 7 yetenek 4 sutunda 4+3 diziliyor ve sag altta
+      // bos bir hucre kaliyordu: izgara bitmemis gibi duruyor. Son satirdaki kart
+      // sayisi sutundan azsa satir ortalanir.
+      const satirNo = Math.floor(i / cols);
+      const buSatir = Math.min(cols, ids.length - satirNo * cols);
+      const kaydir = (cols - buSatir) * (cw2 + gap) / 2;
+      const x = px + 28 + kaydir + (i % cols) * (cw2 + gap), y = py + 84 + satirNo * (chh + gap);
       const owned = meta.skills.includes(id);
       const qOn = meta.loadout[0] === id, eOn = meta.loadout[1] === id;
       cardBg(x, y, cw2, chh, (qOn || eOn) ? def.color : null, qOn || eOn, 12);
@@ -5690,7 +5723,10 @@
     ctx.fillStyle = '#eaf1ff'; ctx.font = '22px ' + HF;
     ctx.fillText('SELECT LANGUAGE', W / 2, cy - 30);
     ctx.fillStyle = '#7f93b8'; ctx.font = '400 13px system-ui';
-    ctx.fillText('You can change this any time in Settings.', W / 2, cy - 4);
+    // IPUCU ILK TUS SIRASINA DEGIYORDU: yazi cy-4'te, ilk tusun ust kenari
+    // cy+... hesabiyla ~3 px asagida kaliyor ve alt uzantilar ('ğ','y') tusun
+    // cercevesine giriyordu. Oyunun GORDUGU ILK ekran; nefes payi acildi.
+    ctx.fillText('You can change this any time in Settings.', W / 2, cy - 12);
     ctx.textAlign = 'left';
     // Izgara dil SAYISINA gore: 4 dilde 2 sutun guzel duruyordu, 10 dilde 5 satir
     // olup panelin disina tasiyordu. Sutun sayisi ve tus boyu birlikte ayarlaniyor.
@@ -5701,8 +5737,14 @@
     const basY = cy + 28 - (satir > 3 ? (satir - 3) * (bh4 + gap4) / 2 : 0);
     for (let i = 0; i < LANGS.length; i++) {
       const lg = LANGS[i];
-      const bx4 = W / 2 - totalW / 2 + (i % cols) * (bw4 + gap4);
-      const by4 = basY + Math.floor(i / cols) * (bh4 + gap4);
+      // EKSIK SON SATIR ORTALANIR. 10 dil 3 sutunda 3+3+3+1 diziliyor ve son
+      // satirdaki tek tus SOLA yapisik kaliyordu — hem de bu, oyuncunun gordugu
+      // ILK ekran.
+      const satirNo = Math.floor(i / cols);
+      const buSatir = Math.min(cols, LANGS.length - satirNo * cols);
+      const kaydir = (cols - buSatir) * (bw4 + gap4) / 2;
+      const bx4 = W / 2 - totalW / 2 + kaydir + (i % cols) * (bw4 + gap4);
+      const by4 = basY + satirNo * (bh4 + gap4);
       button(bx4, by4, bw4, bh4, lg.name, 'langpick', lg.id, lg.id === 'en' ? '#ffb347' : '#9fb2d6');
     }
   }
@@ -5736,7 +5778,12 @@
 
     for (let i = 0; i < PERKS.length; i++) {
       const pk = PERKS[i];
-      const x = px + 28 + (i % cols) * (cw2 + gap), y = py + 116 + Math.floor(i / cols) * (chh + gap);
+      // Eksik son satir ortalanir (dar pencerede 4 sutun olunca 10 kalici guc
+      // 4+4+2 diziliyor ve son satirin sagi bos kaliyordu).
+      const satirNo = Math.floor(i / cols);
+      const buSatir = Math.min(cols, PERKS.length - satirNo * cols);
+      const kaydir = (cols - buSatir) * (cw2 + gap) / 2;
+      const x = px + 28 + kaydir + (i % cols) * (cw2 + gap), y = py + 116 + satirNo * (chh + gap);
       const lvl = perkOwned(pk.id), maxed = lvl >= pk.max, cost = perkCost(pk);
       const afford = meta.gold >= cost;
       const hover = mx >= x && mx <= x + cw2 && my >= y && my <= y + chh;
@@ -6085,7 +6132,12 @@
 
     for (let i = 0; i < ACH.length; i++) {
       const a = ACH[i], got = meta.ach ? meta.ach[a.id] : 0;
-      const x = px + 40 + (i % cols) * (cw2 + gap), y = py + 96 + Math.floor(i / cols) * (kh + gap);
+      // Eksik son satir ortalanir (22 basarim 4 sutunda 5x4 + 2 birakiyor;
+      // sagda iki bos hucre izgarayi yarim gosteriyordu).
+      const satirNo = Math.floor(i / cols);
+      const buSatir = Math.min(cols, ACH.length - satirNo * cols);
+      const kaydir = (cols - buSatir) * (cw2 + gap) / 2;
+      const x = px + 40 + kaydir + (i % cols) * (cw2 + gap), y = py + 96 + satirNo * (kh + gap);
       ctx.fillStyle = got ? "rgba(52,38,20,0.9)" : "rgba(255,255,255,0.035)";
       roundRect(x, y, cw2, kh, 10); ctx.fill();
       if (got) { ctx.strokeStyle = "#ffd700"; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5; roundRect(x, y, cw2, kh, 10); ctx.stroke(); ctx.globalAlpha = 1; }
@@ -6129,8 +6181,11 @@
       const list = fr.map(f => ({ name: f.name, best: f.best || 0, time: f.time || 0, code: f.code }))
         .concat([ben]).sort((a, b) => b.best - a.best);
 
-      ctx.textAlign = 'center'; ctx.fillStyle = '#7bffce'; ctx.font = '600 13px system-ui';
-      ctx.fillText('Your friend code: ' + meta.online.code, W / 2, y - 14);
+      // NOT: arkadas kodu ASAGIDA, 'Arkadas Ekle' tuslarinin hizasinda ciziliyor.
+      // Eskiden sekme sirasinin 8 piksel altindaydi ve 'Kuresel' tusunun parcasi
+      // gibi okunuyordu; sola alinca da Japoncada ('あなたのフレンドコード') sekmeye
+      // giriyordu (yerlesim testi yakaladi). Listenin altinda hem yer bol hem de
+      // "kodun bu, arkadas ekle" akisi anlamli.
       if (fr.length === 0) {
         ctx.fillStyle = '#5a6b8c'; ctx.font = '500 15px system-ui';
         ctx.fillText('No friends yet \u2014 share your code!', W / 2, y + 60);
@@ -6149,11 +6204,11 @@
         ctx.font = '700 14px system-ui';
         ctx.fillText('' + (i + 1), gx, ry + 16);
         ctx.fillStyle = r.ben ? '#7bffce' : '#eaf1ff'; ctx.font = '600 14px system-ui';
-        ctx.fillText(r.name, gx + 46, ry + 16);
+        hamYaz(r.name, gx + 46, ry + 16);   // arkadas adi cevrilmez
         ctx.fillStyle = '#ffb347'; ctx.fillText('' + r.best, gx + gw * 0.44, ry + 16);
         ctx.fillStyle = '#9fb2d6'; ctx.font = '500 13px system-ui';
         ctx.fillText(fmtTime(r.time), gx + gw * 0.62, ry + 16);
-        ctx.fillStyle = '#5a6b8c'; ctx.fillText(r.code || '\u2014', gx + gw * 0.80, ry + 16);
+        ctx.fillStyle = '#5a6b8c'; hamYaz(r.code || '\u2014', gx + gw * 0.80, ry + 16);   // arkadas kodu cevrilmez
       }
       // TUSLAR LISTENIN ALTINDA. Sabit py+350 idi: 10 satirlik dolu bir arkadas
       // listesinde son iki satirin tam uzerine biniyordu (bos listeyle test
@@ -6161,6 +6216,12 @@
       const listeAlt = y + 10 + Math.min(list.length, 10) * 34 + 12;
       button(W / 2 - 150, listeAlt, 140, 32, 'Add Friend', 'addfriend', null, '#7bd8ff');
       button(W / 2 + 10, listeAlt, 140, 32, 'Refresh', 'refr', null, '#9fb2d6');
+      // ARKADAS KODU BURADA: tuslarin SOLUNDA, ayni hizada. Ustte sekme sirasinin
+      // dibindeyken 'Kuresel' tusunun parcasi gibi okunuyordu. Burada hem yer bol
+      // hem de akis dogru: "kodun bu — arkadas ekle".
+      ctx.textAlign = 'left'; ctx.fillStyle = '#7bffce'; ctx.font = '600 13px system-ui';
+      ctx.fillText('Your friend code: ' + meta.online.code, gx, listeAlt + 21);
+      ctx.textAlign = 'left';
       return;
     }
     if (boardMode === 'global') {
@@ -6192,7 +6253,7 @@
         ctx.font = '700 15px system-ui';
         ctx.fillText('' + (i + 1), gx, ry + 17);
         ctx.fillStyle = '#eaf1ff'; ctx.font = '600 14px system-ui';
-        ctx.fillText(r.name, gx + 46, ry + 17);
+        hamYaz(r.name, gx + 46, ry + 17);   // kuresel siralamada ad cevrilmez
         // whichever metric the board is sorted by is highlighted
         ctx.fillStyle = boardSort === 'score' ? '#ffb347' : '#7f93b8';
         ctx.fillText('' + r.score, gx + gw * 0.36, ry + 17);
@@ -6223,7 +6284,7 @@
       ctx.font = '700 15px system-ui';
       ctx.fillText('' + (i + 1), gx, ry + 18);
       ctx.fillStyle = '#eaf1ff'; ctx.font = '600 14px system-ui';
-      ctx.fillText(r.n, gx + 46, ry + 18);
+      hamYaz(r.n, gx + 46, ry + 18);   // yerel kayit: oyuncu adi + karakter
       ctx.fillStyle = '#ffb347'; ctx.fillText('' + r.s, gx + gw * 0.42, ry + 18);
       ctx.fillStyle = '#9fb2d6'; ctx.font = '500 13px system-ui';
       ctx.fillText(fmtTime(r.t), gx + gw * 0.58, ry + 18);

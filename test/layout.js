@@ -128,6 +128,29 @@ let yigin = [];
     }
     return onceki.call(this, s, x, y, mw);
   };
+  // HAM CIZIM YOLU DA YAKALANMALI. Oyuncu/arkadas adlari bilerek tr()'den
+  // gecmiyor (ctx.hamMetin); kanca yalnizca fillText'e takiliyken bu yazilar
+  // TESTIN GORUS ALANINDAN CIKTI ve "arkadas listesi doldu" on kosulu 0 okudu.
+  // Ad da bir yazidir: cakisma denetimine dahil.
+  const oncekiHam = CTX.hamMetin;
+  if (oncekiHam) {
+    CTX.hamMetin = function (s, x, y) {
+      if (yakala) {
+        const metin = String(s);                          // HAM: ceviri uygulanmaz
+        const font = String(this.font || '13px system-ui');
+        const punto = Number((/(\d+(?:\.\d+)?)px/.exec(font) || [0, 13])[1]);
+        const w = olcu(font, metin);
+        const hiza = this.textAlign || 'left';
+        const taban = this.textBaseline || 'alphabetic';
+        const x0 = hiza === 'center' ? x - w / 2 : hiza === 'right' ? x - w : x;
+        const y0 = taban === 'middle' ? y - punto * 0.5 : taban === 'top' ? y : y - punto * 0.78;
+        const olc = Math.abs(D.s) || 1;
+        yakala.push({ s: metin, x: D.ox + x0 * olc, y: D.oy + y0 * olc, w: w * olc,
+          h: punto * (taban === 'middle' ? 1 : 0.98) * olc, punto: punto * olc, ham: metin });
+      }
+      return oncekiHam.call(this, s, x, y);
+    };
+  }
 }
 
 // ---- METIN x TUS KUTUSU

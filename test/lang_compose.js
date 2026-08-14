@@ -250,10 +250,29 @@ for (const d of ['zh', 'ja', 'ko', 'ru']) {
       const arg = mm[1].trim();
       if (arg.indexOf('tr(') >= 0) continue;                 // dogru kullanim
       if (GUVENLI.test(arg)) continue;                       // kaydirici ic degiskeni / kullanici girdisi
+      // HAM YOL: oyuncu adi gibi KULLANICI VERISI bilerek cevrilmeden ciziliyor
+      // (bkz. ctx.hamMetin / hamYaz). Kural "cevir" degil "CIZDIGINI OLC" — ham
+      // cizimin ham olcumu dogrudur. Yalnizca hamOlc yardimcisi muaf.
+      const satirMetni = SRC.slice(SRC.lastIndexOf('\n', mm.index) + 1, SRC.indexOf('\n', mm.index));
+      if (/hamOlc/.test(satirMetni)) continue;
       olcum.push({ satir: SRC.slice(0, mm.index).split('\n').length, arg: arg.slice(0, 50) });
     }
   }
   bildir('metin olcumleri ceviriyle yapiliyor', olcum.length === 0, olcum.slice(0, 8));
+
+  // ---- DORDUNCU TARAMA: KULLANICI VERISI CEVRILMEMELI.
+  // ctx.fillText acilista tr() ile sarili ve bu OYUNCUNUN KENDI YAZDIGI adi da
+  // kapsiyordu: tr() kisa metinlerde kelime-parcasi ikamesi yaptigi icin
+  // 'Gold Hunter' adli bir arkadas Turkce'de 'Altın Hunter' goruluyordu.
+  // Ad/kod cizen her satir HAM yolu kullanmali.
+  {
+    const kotu = [];
+    const R = /ctx\.fillText\(\s*(meta\.name|r\.name|r\.code|r\.n)\b/g;
+    let mm;
+    while ((mm = R.exec(SRC))) kotu.push({ satir: SRC.slice(0, mm.index).split('\n').length, alan: mm[1] });
+    bildir('oyuncu/arkadas adlari cevrilmeden ciziliyor (hamYaz)', kotu.length === 0, kotu);
+    bildir('ham cizim yolu tanimli', /ctx\.hamMetin\s*=/.test(SRC) && /const hamYaz\s*=/.test(SRC));
+  }
 }
 
 console.log('');
