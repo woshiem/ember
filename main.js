@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.0.7';
+  const VERSION = '1.0.8';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -7194,7 +7194,10 @@
       for (const k in player) { const v = player[k]; if (typeof v === 'number' || typeof v === 'boolean') out[k] = v; }
       return out;
     },
-    peek() { return enemies.map((e, i) => ({ i, type: e.type, hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), mod: e.mod || null, gen: e.gen || 0, boss: !!e.boss, x: Math.round(e.x), y: Math.round(e.y), r: Math.round(e.r), dmg: Math.round(e.dmg || 0) })); },
+    peek() { return enemies.map((e, i) => ({ i, type: e.type, hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), mod: e.mod || null, gen: e.gen || 0, boss: !!e.boss, x: Math.round(e.x), y: Math.round(e.y), r: Math.round(e.r), dmg: Math.round(e.dmg || 0),
+      // spd: kacis botu ileri bakis yaparken dusmanin ne kadar yaklasacagini
+      // bilmek zorunda; olmadan dusmanlari SABIT saniyor ve olcum iyimser cikiyor.
+      spd: Math.round(e.speed || 0), frz: e.frz > 0 ? 1 : 0 })); },
     // çizim/simülasyon hatası sayacı — sürüm öncesi regresyon testi için
     errors() { return { count: errCount, last: lastErr }; },
     // test: wrapFit kac kez metni kutusuna SIGDIRAMADI (9 px tabanina ragmen)

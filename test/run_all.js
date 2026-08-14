@@ -56,7 +56,12 @@ const jobs = [
   ['fuzz.js', ['12', '424242'], here],
   // Cevrimici taraf: uc noktalar, depolama katmani (dosya + Redis) ve
   // Vercel sunucusuz islevi. Hicbiri gercek kimlik bilgisi istemiyor.
+  // BASKI: hangi dakikada, kacan bir oyuncu ne kadar dayaniyor.
+  ['pressure.js', [], here],
   ['../server/server.test.js', [], root],
+  // SERTLESTIRME: bozuk govde, yanlis tip, prototip kirlenmesi, yetki,
+  // es zamanli yazma, sizinti. server.test.js DOGRU kullanimi deniyor.
+  ['../server/hardening.test.js', [], root],
   ['../server/stores.test.js', [], root],
   ['../server/api.test.js', [], root],
   // DERLEME: yayinlanan dosya kaynaktan uretiliyor; sozdizimi ve calisirligi
