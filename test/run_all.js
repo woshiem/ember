@@ -45,6 +45,9 @@ const jobs = [
   // KAYIT DAYANIKLILIGI: bozuk/eksik/eski kayitla acilis. (Eski testte
   // "bozuk JSON cokme yapmaz" satiri KOSULSUZ true idi — hicbir sey olcmuyordu.)
   ['save.js', [], here],
+  // KOSU ICI AKISLAR: boss dovusu, tuccar/magaza, meydan okuma sunagi, item
+  // takasi, hazine, heykel, dirilme, olum ve menuye donus. Hicbiri sinanmiyordu.
+  ['flows.js', [], here],
   // DENGE DEGISMEZLERI: olum kacinilmaz mi, dusman ulasabiliyor mu, iyilesme
   // tavani duruyor mu, ganimet seli var mi. Hepsi gecmiste GERCEK birer hataydi.
   ['balance.js', [], here],

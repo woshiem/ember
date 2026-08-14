@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.0.6';
+  const VERSION = '1.0.7';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -4273,6 +4273,15 @@
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(W)); c.height = Math.max(1, Math.round(H));
     const g = c.getContext('2d');
+    // OPAK TABAN — TUVALI TEMIZLEYEN TEK SEY BU.
+    // Oyun hicbir yerde clearRect yapmiyor; her kare arka planin uzerine ciziyor
+    // ve "temizlik" arka planin kendisinden bekleniyordu. Ama bgGrad'in alfasi
+    // 0.30-0.45, bg.jpg de 0.5 alfayla biniyor: onbellek yaklasik %65 opak
+    // cikiyor ve her kare bir oncekinin ~%35'ini birakiyordu. Sonuc: hareketli
+    // her sey iz birakiyor, ekran degisiminde ONCEKI EKRAN hayalet gibi altta
+    // duruyordu (olum ekraninin arkasinda item takasi kartlari goruldu).
+    // index.html'deki gövde rengiyle ayni: #05060a.
+    g.fillStyle = '#05060a'; g.fillRect(0, 0, W, H);
     g.fillStyle = bgGrad; g.fillRect(0, 0, W, H);
     if (IMG.bg) { try { g.globalAlpha = 0.5; g.drawImage(IMG.bg, 0, 0, W, H); g.globalAlpha = 1; } catch (e) {} }
     if (neb && neb.width > 0 && neb.height > 0) {
@@ -4701,10 +4710,15 @@
       // Supernova dalgasinda kare basina ~215.000 piksel boyamak demekti
       // (kullanici: "Supernova acikken kasiyor"). Iki bant ve yaricapa gore
       // incelen kalinlik: gorunum ayni kaliyor, boyanan alan ucte bire iniyor.
-      const kal = Math.max(3, 14 - n.r / 60);
+      // KALINLIK YARICAPA DA ORANLI. Yalnizca "14 - r/60" ile kucuk yaricapta
+      // 12 px'lik ic bant + 27 px'lik dis bant ciziliyordu: 200 px capindaki
+      // taze bir dalga sok dalgasi degil, oyuncunun etrafinda duran KALIN GRI
+      // BIR SIMIT gibi goruluyordu. Ust sinir yaricapin %9'u: dalga her boyutta
+      // ince ve hizli okunuyor, dolgu maliyeti de dusuyor.
+      const kal = Math.min(n.r * 0.09, Math.max(3, 14 - n.r / 60));
       for (let k = 0; k < 2; k++) {
         ctx.globalAlpha = fade * 0.34 * (1 - k * 0.45);
-        ctx.lineWidth = kal * (k === 0 ? 1 : 2.2);
+        ctx.lineWidth = Math.max(1.5, kal * (k === 0 ? 1 : 2.2));
         ctx.beginPath(); ctx.arc(n.cx, n.cy, n.r, 0, TAU); ctx.stroke();
       }
       ctx.globalAlpha = 1;
@@ -5934,7 +5948,15 @@
   function drawChallenge() {
     ctx.fillStyle = 'rgba(4,5,9,0.88)'; ctx.fillRect(0, 0, W, H);
     ctx.textAlign = 'center';
-    const cy = H * 0.30;
+    // BLOK DIKEYDE ORTALANIR VE KENDI CERCEVESI VAR.
+    // Eskiden icerik ekranin ust %60'inda duruyor, alt yari tamamen bos
+    // kaliyordu: dramatik olmasi gereken bir an bosluga asilmis bir yazi
+    // gibi goruluyordu. Diger modallar (magaza, build, item takasi) cerceveli;
+    // bu da ayni dile getirildi.
+    const govdeUst = -60, govdeAlt = 250;              // icerigin cy'ye gore sinirlari
+    const cy = Math.round((H - (govdeAlt + govdeUst)) / 2 - govdeUst);
+    const cw4 = Math.min(760, W - 80);
+    panelBg(W / 2 - cw4 / 2, cy + govdeUst, cw4, govdeAlt - govdeUst, 16);
     ctx.globalCompositeOperation = 'lighter';
     glow(W / 2, cy - 34, 40, '#ff6ad5', 0.22);
     ctx.globalCompositeOperation = 'source-over';
@@ -6013,8 +6035,16 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = it.sold ? '#5a6b8c' : '#fff'; ctx.font = '15px ' + HF;
       ctx.fillText(it.name, x + cw / 2, y0 + 108);
+      // Aciklama dikeyde ortalanir — kart secim ekraniyla ayni dil. Sabit
+      // y0+134'ten baslayinca kisa aciklamalarda fiyatla arasinda bosluk,
+      // uzun cevirilerde fiyata yaklasma oluyordu.
       ctx.fillStyle = it.sold ? '#5a6b8c' : '#c7d3ea'; ctx.font = '400 12px system-ui';
-      wrapText(it.desc, x + cw / 2, y0 + 134, cw - 30, 16);
+      {
+        const ustS = y0 + 122, altS = y0 + ch - 56;
+        const satir = wrapSatir(it.desc, cw - 30);
+        const bY = Math.max(0, (altS - ustS) - satir * 16) / 2;
+        wrapText(it.desc, x + cw / 2, ustS + bY + 12, cw - 30, 16);
+      }
       if (it.sold) {
         ctx.fillStyle = '#5a6b8c'; ctx.font = '15px ' + HF; ctx.fillText('SOLD', x + cw / 2, y0 + ch - 24);
       } else {
@@ -6666,10 +6696,20 @@
       const atMax = lvl + 1 >= u.max;
       ctx.fillStyle = atMax ? THEME.acc2 : u.color; ctx.font = '11px ' + HF;
       ctx.fillText(isEvo ? 'ONE-TIME UPGRADE' : ('Lv ' + (lvl + 1) + ' / ' + u.max + (atMax ? '  \u2605 ' + tr('FINAL') : '')), x + cw / 2, y0 + 170);
+      // AÇIKLAMA DİKEYDE ORTALANIR. Sabit y0+194'ten başlıyordu: kısa açıklamalı
+      // kartlarda altta 60-70 piksellik bir delik kalıyor, uzun çevirilerde ise
+      // yazı 'seç' rozetine yaklaşıyordu. Blok, seviye satırı ile alt rozet
+      // arasındaki boşluğa ortalanınca her dilde ve her uzunlukta dengeli duruyor.
       ctx.fillStyle = '#cfc8bf'; ctx.font = '400 13px system-ui';
-      wrapText(u.desc, x + cw / 2, y0 + 194, cw - 34, 18);
-      // evrim telegrafı: bu kartı seçmek evrimi açacaksa
       const evoNext = EVOS.find(ev => ev.need === u.id && !upLvls[ev.id] && lvl + 1 >= ev.needLvl);
+      {
+        const ustSinir = y0 + 186;                       // seviye satırının altı
+        const altSinir = y0 + ch - (evoNext ? 58 : 34);  // evrim ipucu varsa ona da yer bırak
+        const satir = wrapSatir(u.desc, cw - 34);
+        const blokY = Math.max(0, (altSinir - ustSinir) - satir * 18) / 2;
+        wrapText(u.desc, x + cw / 2, ustSinir + blokY + 14, cw - 34, 18);
+      }
+      // evrim telegrafı: bu kartı seçmek evrimi açacaksa
       // Evrim adi ONCE cevrilir; birlesik dizede anahtar eslesmesi kaciyordu.
       if (evoNext) { ctx.fillStyle = THEME.acc2; ctx.font = '10px ' + HF; ctx.fillText('→ ' + tr(evoNext.name) + ' UNLOCKS!', x + cw / 2, y0 + ch - 46); }
       // seç tuşu rozeti
