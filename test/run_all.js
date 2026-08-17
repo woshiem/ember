@@ -42,6 +42,10 @@ const jobs = [
   // PROFIL: isim, rekorlar, karakter rekorlari, kalici gucler, gorunum,
   // cevrimici profil, arkadas kodu bicimi ve VERI SIFIRLAMA.
   ['profile.js', [], here],
+  // CIZIM DURUMU: canvas'ta alpha/font/hiza/kalinlik GLOBALDIR — biri geri
+  // verilmezse ondan sonraki HER SEY yanlis cizilir ve hicbir hata olusmaz.
+  // Ayrica katman sirasi ve animasyonun kare hizindan bagimsizligi.
+  ['canvas.js', [], here],
   // AKTIF YETENEKLER: yedisi de hic test edilmiyordu ve 'Time Freeze' (680 altin)
   // hicbir seyi dondurmuyordu. Her yetenek ACIKLAMASINDAKI etkiyle olculur.
   ['skills.js', [], here],

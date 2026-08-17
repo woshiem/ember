@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.0.9';
+  const VERSION = '1.1.0';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -4175,6 +4175,12 @@
   // wrapFit metni verilen yukseklige sigdiramazsa artar (bkz. asagisi).
   let wrapTasma = 0;
   function wrapFit(text, x, y, maxW, maxH, punto, lhOran) {
+    // FONT GERI VERILIR: asagidaki dongu metni sigdirmak icin ctx.font u
+    // kucultuyor. Geri konmazsa BIR SONRAKI yazi -kendi fontunu ayarlamazsa-
+    // o kucuk puntoyu miras aliyor. Bugun her cagri yeri kendi fontunu
+    // ayariyor (olculdu: 4 cozunurluk x 10 dil x 12 ekranda tek cizim bile
+    // degismiyor) ama bu tuzak acik birakilmaz. test/canvas.js bekcisi.
+    const oncekiFont = ctx.font;
     const oran = lhOran || 1.42;
     const aile = (String(ctx.font).match(/\d+px (.+)$/) || [null, 'system-ui'])[1];
     const agirlik = (String(ctx.font).match(/^(\d00)\s/) || [null, '500'])[1];
@@ -4188,7 +4194,9 @@
     // ekranda kimse fark etmeyene kadar oyle kalir. Sayac test/layout.js'te
     // her ekran, her dil ve her cozunurluk icin denetleniyor.
     if (wrapSatir(text, maxW) * (p * oran) > maxH) wrapTasma++;
-    return wrapText(text, x, y, maxW, Math.round(p * oran));
+    const sonuc = wrapText(text, x, y, maxW, Math.round(p * oran));
+    ctx.font = oncekiFont;
+    return sonuc;
   }
 
   // ---- yetenek ikonları (çizgi glifler)
