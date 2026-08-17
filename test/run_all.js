@@ -36,6 +36,12 @@ const jobs = [
   ['layout.js', ['424242'], here],
   // GORSEL VARLIK: ikonu olmayan kart/magaza urunu SESSIZCE bos daire ciziyor.
   ['assets.js', [], here],
+  // SPRITE / ANIMASYON / KARAKTER: hangi gorsel, hangi olcude, hangi karede;
+  // karakter mods degerleri kosuda gercekten uygulaniyor mu.
+  ['visual.js', [], here],
+  // PROFIL: isim, rekorlar, karakter rekorlari, kalici gucler, gorunum,
+  // cevrimici profil, arkadas kodu bicimi ve VERI SIFIRLAMA.
+  ['profile.js', [], here],
   // AKTIF YETENEKLER: yedisi de hic test edilmiyordu ve 'Time Freeze' (680 altin)
   // hicbir seyi dondurmuyordu. Her yetenek ACIKLAMASINDAKI etkiyle olculur.
   ['skills.js', [], here],

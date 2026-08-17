@@ -769,9 +769,22 @@ const wanted = ['ember','archer','sword','brawler','doctor',
   'flash','ghost','freeze','haste','invuln','rage','nuke','heart','chest','logo','bg'];
 const missingReq = wanted.filter(n => !imgRequests.some(u => u.indexOf('/' + n + '.') >= 0));
 check('tum spriteler yukleyiciden isteniyor', missingReq.length === 0, missingReq);
-// uzanti zinciri: png istegi HER isim icin atilmis olmali
-const pngAll = wanted.every(n => imgRequests.indexOf('assets/img/' + n + '.png') >= 0);
-check('sprite yukleyici png uzantisini deniyor', pngAll);
+// UZANTI ZINCIRI: uzantisi VERILMEYEN her isim icin .png denenmis olmali.
+// ('bg' artik onyukleme listesinde 'bg.jpg' olarak yaziyor: bg.png diye bir
+//  dosya yok ve her acilista bos bir 404 atiyordu.)
+const zincirli = wanted.filter(n => n !== 'bg');
+const pngAll = zincirli.every(n => imgRequests.indexOf('assets/img/' + n + '.png') >= 0);
+check('sprite yukleyici png uzantisini deniyor', pngAll,
+  zincirli.filter(n => imgRequests.indexOf('assets/img/' + n + '.png') < 0));
+// UZANTISI VERILEN isim icin zincir DENENMEMELI (bos istek olmasin).
+check('bg dogrudan .jpg olarak isteniyor', imgRequests.indexOf('assets/img/bg.jpg') >= 0,
+  imgRequests.filter(u => u.indexOf('/bg.') >= 0));
+check('bg.png diye bos bir istek atilmiyor', imgRequests.indexOf('assets/img/bg.png') < 0,
+  imgRequests.filter(u => u.indexOf('/bg.') >= 0));
+// COK KARELI ANIMASYON: varlik yokken kor kor denenmemeli.
+// OLCULDU: her acilista 81 adet '<ad>_1.png' istegi 404 donuyordu.
+const kareIstek = imgRequests.filter(u => /_\d+\.(png|jpg)$/.test(u));
+check('cok kareli kare istegi atilmiyor (varlik yok)', kareIstek.length === 0, kareIstek.slice(0, 6));
 
 // 16) cevrimici: gercek sunucuyla uctan uca
 (async () => {

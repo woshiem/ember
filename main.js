@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.0.8';
+  const VERSION = '1.0.9';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -28,8 +28,32 @@
   // arka plan gibi şeffaflık istemeyen görsellerde kullanılır (bg.jpg ~7x daha küçük);
   // karakter/düşman/ikon her zaman PNG kalmalı.
   const IMG_EXT = ['.png', '.jpg', '.svg'];
-  function loadImg(name, k) {
+  // ---- COK KARELI ANIMASYONU OLAN ADLAR ------------------------------------
+  // OLCULDU (tarayici ag paneli): her acilista 82 ISTEK 404 donuyordu —
+  // 81 tanesi '<ad>_1.png' (hicbir varliğin cok kareli surumu YOK), 1 tanesi
+  // 'bg.png' (biz bg.jpg gonderiyoruz). Konsol kipkirmizi aciliyor ve gercek
+  // varliklar bu 82 gidis-donusun arkasinda bekliyordu.
+  // Kare denemesi artik KOR DEGIL: yalnizca bu listedeki adlar icin yapilir.
+  // Bir varliga animasyon eklerken (ornegin chaser_1.png, chaser_2.png)
+  // adini BURAYA da yaz — yoksa kareler yuklenmez.
+  const FRAME_ANIM = [];
+  // Uzantisi BILINEN varliklar: 'ad.uzanti' seklinde yazilirsa zincir denenmez.
+  function loadImg(ad, k) {
     if (typeof Image === 'undefined') return;
+    // 'bg.jpg' gibi tam ad verildiyse uzanti zinciri atlanir (bos istek yok).
+    const nokta = ad.lastIndexOf('.');
+    if (nokta > 0) {
+      const isim = ad.slice(0, nokta);
+      try {
+        const im = new Image();
+        im.onload = () => { IMG[isim] = im; };
+        im.onerror = () => {};
+        im.src = 'assets/img/' + ad;
+      } catch (e) {}
+      if (FRAME_ANIM.indexOf(isim) >= 0) loadFrames(isim);
+      return;
+    }
+    const name = ad;
     k = k || 0;
     if (k >= IMG_EXT.length) return;
     try {
@@ -38,7 +62,7 @@
       im.onerror = () => loadImg(name, k + 1);
       im.src = 'assets/img/' + name + IMG_EXT[k];
     } catch (e) {}
-    if (k === 0) loadFrames(name);
+    if (k === 0 && FRAME_ANIM.indexOf(name) >= 0) loadFrames(name);
   }
   function loadFrames(name, i) {
     if (typeof Image === 'undefined') return;
@@ -118,7 +142,7 @@
    'flash', 'ghost', 'barrier', 'stasis', 'shock', 'vortex',   // ability + power-up icons
    'decoy', 'freeze', 'haste', 'invuln', 'rage', 'gold',
    'nuke',
-   'logo', 'bg'   // branding
+   'logo', 'bg.jpg'   // branding — bg UZANTISIYLA: bg.png yok, bos 404 atilmasin
   ].forEach(n => loadImg(n));   // DİKKAT: forEach(loadImg) 2. argümana İNDEKSİ geçer → uzantı zincirini kırar
 
   // ---- UI teması: enerjik arcade/rogue-lite. Lacivert YOK; koyu kömür grisi zemin +
@@ -937,8 +961,20 @@
       case 'toggle': meta.settings[d] = !meta.settings[d]; saveMeta(); SFX.ui(); return;
       case 'reset':
         if (!resetArm) { resetArm = true; SFX.deny(); return; }
-        try { localStorage.removeItem('ember_meta'); localStorage.removeItem('ember_best'); } catch (e) {}
-        meta = META_DEFAULT(); resetArm = false; toast('All data reset', true);
+        // YEDEK DE SILINMELI. Eskiden yalnizca 'ember_meta' siliniyordu; acilis
+        // kodu ana kayit YOKSA 'ember_meta_bak'a dusuyor. Yani oyuncu "tum
+        // verileri sifirla" deyip (iki kez onaylayip) oyunu kapattiginda, bir
+        // sonraki acilista ALTINI, rekorlari, acilan karakterleri GERI GELIYORDU.
+        // Olculdu: sifirlama sonrasi yeniden acilista altin 98.816 olarak dondu.
+        try {
+          localStorage.removeItem('ember_meta');
+          localStorage.removeItem('ember_meta_bak');
+          localStorage.removeItem('ember_best');
+        } catch (e) {}
+        meta = META_DEFAULT(); resetArm = false;
+        sonYedek = Date.now();       // hemen ardindan eski kaydi yedeklemeye kalkma
+        saveMeta();                  // temiz varsayilani HEMEN yaz: bosluk kalmasin
+        toast('All data reset', true);
         return;
     }
   }
@@ -7039,7 +7075,16 @@
       diff(id) { meta.diff = id; },
       spawn(type) { const e = spawnEnemy(player.x + 200, player.y, type); return e ? Math.round(e.maxHp) : 0; },
       // belirli koordinatta düşman (ekran-içi/ekran-dışı hasar testleri için)
-      spawnAt(x, y, type) { const e = spawnEnemy(x, y, type); if (e) e.spawnT = 0; return e; },
+      // TIP DOGRULANIR: spawnEnemy bilinmeyen tipi SESSIZCE 'chaser'a dusuruyor.
+      // Bir test 'elite' (elitler spawnElite ile dogar) ya da yazim hatasi
+      // gecince chaser olculup 'o sprite cizilmedi' diye YANLIS hata veriyordu.
+      spawnAt(x, y, type) {
+        const GECERLI = ['chaser', 'dart', 'brute', 'spitter', 'splitter', 'swarm', 'bomber',
+          'healer', 'charger', 'summoner', 'juggernaut', 'wraith', 'reaper'];
+        if (type !== undefined && GECERLI.indexOf(type) < 0)
+          throw new Error('spawnAt: bilinmeyen tip "' + type + '" (elit icin eliteNow, heykel icin statue kullan)');
+        const e = spawnEnemy(x, y, type); if (e) e.spawnT = 0; return e;
+      },
       // belirli koordinata hasar uygula (hurtEnemy yolunu kullanır → ekran kuralı geçerli)
       hit(x, y, dmg) { let n = 0; for (const e of enemies) if (dist2(e.x, e.y, x, y) < 40 * 40) { hurtEnemy(e, dmg); n++; } return n; },
       challengeAccept() { uiAction({ id: 'chaccept' }); },
