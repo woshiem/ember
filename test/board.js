@@ -158,7 +158,11 @@ for (const mod of ['local', 'friends', 'global']) {
 }
 
 // ---- profil ekrani: dolu arkadas listesi + uzun adlar
-for (const ak of ['ascii-16', 'cjk-16', 'kore-16']) {
+// 32'likler BURADA da denenmeli: profil satirinda adlar YAN YANA diziliyor ve
+// hicbiri sigmazsa kod 'en az bir ad gorunsun' diye tek adi zorluyor. O ad
+// kutudan tasip '+N — Siralamayi gor' etiketinin ustune biniyordu (canli
+// tarayicida 800x600'de alti dilde 23-59 px olculdu).
+for (const ak of ['ascii-16', 'cjk-16', 'kore-16', 'ascii-32', 'cjk-32', 'kore-32']) {
   const kotu = [];
   let cizim = 0;
   for (const dil of DILLER) {

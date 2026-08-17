@@ -8,6 +8,10 @@ const ASIL = fs.readFileSync(path.join(KOK, 'main.js'), 'utf8');
 const HEDEF = path.join(KOK, 'main_mut.js');
 
 const MUT = [
+  ["profilde tek ad zorlanirken sigdirilmiyor (asil hata 2)",
+    "fx2 += hamSigdir(satirlar[i], fx2, fy + 62, sagKenar - rez - fx2) + ARA;",
+    "hamYaz(satirlar[i], fx2, fy + 62); fx2 += hamOlc(satirlar[i]) + ARA;",
+    "profil / cjk-32"],
   ['yerel siralamada ad kirpilmiyor (asil hata)',
     'hamSigdir(r.n, gx + 46, ry + 18, gw * 0.42 - 58)',
     'hamYaz(r.n, gx + 46, ry + 18)',
@@ -21,8 +25,8 @@ const MUT = [
     'hamYaz(r.name, gx + 46, ry + 16)',
     'friends / '],
   ['kirpici HER ada uc nokta koyuyor (asiri kirpma)',
-    'if (!(maxW > 0) || hamOlc(s) <= maxW) return hamYaz(s, x, y);',
-    'if (!(maxW > 0)) return hamYaz(s, x, y);',
+    'if (!(maxW > 0) || hamOlc(s) <= maxW) { hamYaz(s, x, y); return hamOlc(s); }',
+    'if (!(maxW > 0)) { hamYaz(s, x, y); return hamOlc(s); }',
     'sigan ad kirpilmiyor'],
   ['kirpma olcumu HAM degil (tr() ile olculuyor)',
     'while (harf.length > 1 && hamOlc(harf.join("") + nokta) > maxW) harf.pop();',

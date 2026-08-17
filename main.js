@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.1.1';
+  const VERSION = '1.1.2';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -4098,11 +4098,13 @@
   // olcer ve sinir yanlis hesaplanir.
   const hamSigdir = (t, x, y, maxW) => {
     const s = String(t);
-    if (!(maxW > 0) || hamOlc(s) <= maxW) return hamYaz(s, x, y);
+    if (!(maxW > 0) || hamOlc(s) <= maxW) { hamYaz(s, x, y); return hamOlc(s); }
     const nokta = "…";
     const harf = Array.from(s);                 // vekil ciftleri bolunmesin
     while (harf.length > 1 && hamOlc(harf.join("") + nokta) > maxW) harf.pop();
-    return hamYaz(harf.join("") + nokta, x, y);
+    const son = harf.join("") + nokta;
+    hamYaz(son, x, y);
+    return hamOlc(son);                         // yan yana dizim icin gercek genislik
   };
 
   // METIN KAYDIRMA — CJK dahil, BOSLUKLARI KORUYARAK.
@@ -5256,8 +5258,13 @@
         let fx2 = gx + 16;
         for (let i = 0; i < adet; i++) {
           ctx.fillStyle = '#eaf1ff';
-          hamYaz(satirlar[i], fx2, fy + 62);
-          fx2 += hamOlc(satirlar[i]) + ARA;
+          // TEK AD ZORLAMASI: hicbir ad sigmazsa yukarida adet=1 yapiliyor
+          // ('en az bir ad gorunsun'). O ad kutudan TASIP saga yaslanan
+          // '+N — Siralamayi gor' etiketinin USTUNE biniyordu.
+          // OLCULDU (canli tarayici, 800x600): 32 harflik CJK adla alti dilde
+          // 23-59 px ust uste. Ad artik KALAN yere sigdiriliyor.
+          const rez = (fr.length > adet) ? ctx.measureText(tr(kalanEt(fr.length - adet))).width + 16 : 0;
+          fx2 += hamSigdir(satirlar[i], fx2, fy + 62, sagKenar - rez - fx2) + ARA;
         }
         if (fr.length > adet) {
           ctx.textAlign = 'right';
