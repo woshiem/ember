@@ -46,6 +46,10 @@ const jobs = [
   // verilmezse ondan sonraki HER SEY yanlis cizilir ve hicbir hata olusmaz.
   // Ayrica katman sirasi ve animasyonun kare hizindan bagimsizligi.
   ['canvas.js', [], here],
+  // SIRALAMA/PROFIL SATIRLARI: bu ekranlar BOS listeyle her zaman temiz
+  // gorunuyor. Dusmanca ama YASAL veriyle (32 karakterlik CJK ad, 7 haneli
+  // skor, 10 satir) x 10 dil x 5 cozunurluk.
+  ['board.js', [], here],
   // AKTIF YETENEKLER: yedisi de hic test edilmiyordu ve 'Time Freeze' (680 altin)
   // hicbir seyi dondurmuyordu. Her yetenek ACIKLAMASINDAKI etkiyle olculur.
   ['skills.js', [], here],

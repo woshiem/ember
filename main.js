@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.1.0';
+  const VERSION = '1.1.1';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -4088,6 +4088,22 @@
   // Kullanici verisi icin: cizim ve OLCUM ayni ham metni kullanir.
   const hamYaz = (t, x, y) => ctx.hamMetin(t, x, y);
   const hamOlc = (t) => ctx.measureText(String(t)).width;
+  // KULLANICI ADI SUTUNA SIGDIRILIR.
+  // Siralama satirlarinda ad sabit bir sutuna ciziliyordu ve hicbir genislik
+  // siniri yoktu. OLCULDU: 16 harflik bir JAPONCA ad (CJK harfleri iki kat
+  // genis) yerel siralamada skor sutununun 35.9 px ICINE giriyordu — dort
+  // cozunurlukte de, 10 satirin 10'unda. Sunucu ada 32 karaktere kadar izin
+  // verdigi icin kuresel/arkadas listelerinde de ayni baski var.
+  // OLCUM de HAM olmali (bkz. hamYaz): tr()'den gecen bir olcum BASKA metni
+  // olcer ve sinir yanlis hesaplanir.
+  const hamSigdir = (t, x, y, maxW) => {
+    const s = String(t);
+    if (!(maxW > 0) || hamOlc(s) <= maxW) return hamYaz(s, x, y);
+    const nokta = "…";
+    const harf = Array.from(s);                 // vekil ciftleri bolunmesin
+    while (harf.length > 1 && hamOlc(harf.join("") + nokta) > maxW) harf.pop();
+    return hamYaz(harf.join("") + nokta, x, y);
+  };
 
   // METIN KAYDIRMA — CJK dahil, BOSLUKLARI KORUYARAK.
   //
@@ -6248,7 +6264,7 @@
         ctx.font = '700 14px system-ui';
         ctx.fillText('' + (i + 1), gx, ry + 16);
         ctx.fillStyle = r.ben ? '#7bffce' : '#eaf1ff'; ctx.font = '600 14px system-ui';
-        hamYaz(r.name, gx + 46, ry + 16);   // arkadas adi cevrilmez
+        hamSigdir(r.name, gx + 46, ry + 16, gw * 0.44 - 58);   // arkadas adi cevrilmez, sutuna sigar
         ctx.fillStyle = '#ffb347'; ctx.fillText('' + r.best, gx + gw * 0.44, ry + 16);
         ctx.fillStyle = '#9fb2d6'; ctx.font = '500 13px system-ui';
         ctx.fillText(fmtTime(r.time), gx + gw * 0.62, ry + 16);
@@ -6297,7 +6313,7 @@
         ctx.font = '700 15px system-ui';
         ctx.fillText('' + (i + 1), gx, ry + 17);
         ctx.fillStyle = '#eaf1ff'; ctx.font = '600 14px system-ui';
-        hamYaz(r.name, gx + 46, ry + 17);   // kuresel siralamada ad cevrilmez
+        hamSigdir(r.name, gx + 46, ry + 17, gw * 0.36 - 58);   // kuresel: ad cevrilmez, sutuna sigar
         // whichever metric the board is sorted by is highlighted
         ctx.fillStyle = boardSort === 'score' ? '#ffb347' : '#7f93b8';
         ctx.fillText('' + r.score, gx + gw * 0.36, ry + 17);
@@ -6328,7 +6344,7 @@
       ctx.font = '700 15px system-ui';
       ctx.fillText('' + (i + 1), gx, ry + 18);
       ctx.fillStyle = '#eaf1ff'; ctx.font = '600 14px system-ui';
-      hamYaz(r.n, gx + 46, ry + 18);   // yerel kayit: oyuncu adi + karakter
+      hamSigdir(r.n, gx + 46, ry + 18, gw * 0.42 - 58);   // yerel: ad + karakter, sutuna sigar
       ctx.fillStyle = '#ffb347'; ctx.fillText('' + r.s, gx + gw * 0.42, ry + 18);
       ctx.fillStyle = '#9fb2d6'; ctx.font = '500 13px system-ui';
       ctx.fillText(fmtTime(r.t), gx + gw * 0.58, ry + 18);
@@ -7075,6 +7091,32 @@
         for (let i = 0; i < (n || 0); i++)
           online.friends.push({ name: 'Oyuncu' + (i + 1), best: 90000 - i * 1234, time: 900 - i * 37, code: 'AB' + (1000 + i) });
         online.friendsAt = Date.now();
+      },
+      // Test: siralama satirlarini DUSMANCA ama YASAL veriyle doldur.
+      // Satirlar bugune dek yalnizca kisa ASCII adlarla (Oyuncu1) cizilmisti;
+      // oysa sunucu ada 32 karaktere kadar izin veriyor, yerel kayit ise
+      // "ad · karakter" birlestiriyor ve CJK harfleri iki kat genis.
+      fakeRows(mod, n, ad, skor, sure, sv) {
+        const A = ad === undefined ? "Oyuncu" : ad;
+        const S = skor === undefined ? 90000 : skor;
+        const T = sure === undefined ? 900 : sure;
+        const L = sv === undefined ? 40 : sv;
+        if (mod === "friends") {
+          meta.online = meta.online || { id: "test", secret: "test", code: "5A9F2C" };
+          online.up = true; online.checkedAt = Date.now();
+          online.friends = [];
+          for (let i = 0; i < n; i++) online.friends.push({ name: A, best: S, time: T, code: "AB" + (1000 + i) });
+          online.friendsAt = Date.now();
+        } else if (mod === "global") {
+          meta.online = meta.online || { id: "test", secret: "test", code: "5A9F2C" };
+          online.up = true; online.checkedAt = Date.now();
+          online.board = [];
+          for (let i = 0; i < n; i++) online.board.push({ name: A, score: S, time: T, char: "sword", level: L });
+          online.boardAt = Date.now();
+        } else {
+          meta.board = [];
+          for (let i = 0; i < n; i++) meta.board.push({ n: A, s: S, t: T, l: L, k: 9999, d: Date.now() });
+        }
       },
       fetchFriends() { fetchFriends(); },      // test: istemci tarafı arkadaş çekimi
       fetchBoard() { fetchGlobalBoard(); },    // test: istemci tarafı küresel sıralama
