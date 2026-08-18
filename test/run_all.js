@@ -58,6 +58,10 @@ const jobs = [
   // egrisinde kalmisti (Gozcu nun 4 lu serisi ciplak canin %112 si) ve mermi
   // can kalbiyle ayni pembeydi (oyuncu uzerine gidiyordu).
   ['boss.js', [], here],
+  // BUILD FARK YARATIYOR MU: hayatta kalma SURESI tohuma gore 52-180 sn arasi
+  // geziniyor, yani esik testi sansi olcuyor. Bunun yerine DETERMINISTIK
+  // "dokunus dayanimi" (maxHp / gercek temas hasari) olculur.
+  ['dayanim.js', [], here],
   // AKTIF YETENEKLER: yedisi de hic test edilmiyordu ve 'Time Freeze' (680 altin)
   // hicbir seyi dondurmuyordu. Her yetenek ACIKLAMASINDAKI etkiyle olculur.
   ['skills.js', [], here],

@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.1.4';
+  const VERSION = '1.1.5';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -7069,6 +7069,11 @@
       // oldugu icin taze bir kosuda bossNow() hep tier 0 (Golem) doguruyordu:
       // 'THE GREAT EYE'i olctugunu saNAN bir test aslinda Golem'i olcuyordu.
       bossKind(n) { bossCount = n; },
+      // Test: sahneyi bosalt. Temas hasarini GERCEKTEN olcmek icin sahnede tek
+      // bir dusman olmali; yoksa olculen dusus baska dusmanlardan da gelir.
+      wipe() { enemies.length = 0; ebullets.length = 0; },
+      // Test: oyuncunun canini tazele ve vurulma dokunulmazligini kaldir.
+      heal() { player.hp = player.maxHp; player.hurt = 0; shieldT = 0; invulnT = 0; },
       // Tek boss'u aninda oldur (test: ganimet toplanmadan spawn olur)
       killBoss() { const b = liveBosses()[0]; if (b) { const i = enemies.indexOf(b); if (i >= 0) enemies.splice(i, 1); onBossDeath(b); } },
       killAllBosses() { for (const b of liveBosses()) { const i = enemies.indexOf(b); if (i >= 0) enemies.splice(i, 1); onBossDeath(b); } },
