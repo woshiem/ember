@@ -50,6 +50,14 @@ const jobs = [
   // gorunuyor. Dusmanca ama YASAL veriyle (32 karakterlik CJK ad, 7 haneli
   // skor, 10 satir) x 10 dil x 5 cozunurluk.
   ['board.js', [], here],
+  // TUS ALANLARI VE TIKLAMA YONLENDIRMESI: kartlar uiButtons ta DEGIL, ayri
+  // bir listede; tiklama once kartlara bakiyordu ve kartin uzerindeki ✕
+  // (surgun) tusu hic calismiyordu. Gercek tiklama olayi gonderilir.
+  ['ui.js', [], here],
+  // BOSS HASARI + DUSMAN MERMISININ OKUNABILIRLIGI: boss hasari menace
+  // egrisinde kalmisti (Gozcu nun 4 lu serisi ciplak canin %112 si) ve mermi
+  // can kalbiyle ayni pembeydi (oyuncu uzerine gidiyordu).
+  ['boss.js', [], here],
   // AKTIF YETENEKLER: yedisi de hic test edilmiyordu ve 'Time Freeze' (680 altin)
   // hicbir seyi dondurmuyordu. Her yetenek ACIKLAMASINDAKI etkiyle olculur.
   ['skills.js', [], here],

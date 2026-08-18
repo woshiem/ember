@@ -13,7 +13,23 @@
 //   node test/pressure.js sword      (tek karakter)
 const fs = require('fs');
 const path = require('path');
-{ let t = Number(process.argv[3]) || 20260815; Math.random = () => { t = (t * 1103515245 + 12345) & 0x7fffffff; return t / 0x7fffffff; }; }
+// HER OLCUM KENDI TOHUMUYLA BASLAR.
+// Onceden uc karakter TEK bir rastgele akisi paylasiyordu: kilicin kosusu kac
+// sayi tukettiyse okcunun tohumu o oluyordu. Sonuc: ayni karakter tek basina
+// kosunca 81.9 sn, tam kosuda 58.7 sn okunuyordu ve OYUNLA ILGISIZ herhangi
+// bir rand() eklemesi (ornegin mermiye faz acisi) tabloyu kaydiriyordu.
+// Artik her (karakter, dakika, yetenek) olcumu kendi sabit tohumuyla basliyor:
+// olcum tekrarlanabilir ve surumler arasinda karsilastirilabilir.
+const ANA_TOHUM = Number(process.argv[3]) || 20260815;
+let __t = ANA_TOHUM;
+Math.random = () => { __t = (__t * 1103515245 + 12345) & 0x7fffffff; return __t / 0x7fffffff; };
+function tohumla(etiket) {
+  let h = 2166136261;
+  const s2 = String(etiket);
+  for (let i = 0; i < s2.length; i++) { h ^= s2.charCodeAt(i); h = Math.imul(h, 16777619); }
+  __t = (ANA_TOHUM ^ (h >>> 0)) & 0x7fffffff;
+  if (__t <= 0) __t = 1;
+}
 global.devicePixelRatio = 1; global.innerWidth = 1280; global.innerHeight = 720;
 global.requestAnimationFrame = () => 0;
 if (typeof performance === 'undefined') global.performance = { now: () => Date.now() };
@@ -216,11 +232,21 @@ const DAKIKALAR = [3, 6, 9, 11, 13, 16];
 
 console.log('--- HANGI DAKIKADA NE KADAR DAYANIYORSUN (kacan oyuncu, yetenekli) ---');
 console.log('  dakikaya uygun build + sahne oturmus; dokunulmazlik kapandiktan');
-console.log('  SONRA olculen hayatta kalma suresi (saniye, tavan 180).');
+console.log('  SONRA olculen hayatta kalma suresi (saniye, tavan 180) - UC TOHUMUN MEDYANI.');
 const tablo = {};
 for (const kar of KARAKTERLER) {
   const satir = [];
-  for (const dk of DAKIKALAR) satir.push(dakikaBaskisi(kar, dk, true));
+  // UC BAGIMSIZ TOHUMUN MEDYANI.
+  // Tek bir cekilisle olculdugunde dk3 degeri 52-180 sn arasinda geziniyordu
+  // (ayni karakter, ayni dakika, farkli tohum). Yani esik testi oyunu degil
+  // SANSI olcuyordu: bazi kosularda geciyor, bazilarinda kaliyordu. Medyan,
+  // tek bir kotu/iyi cekilisin verdigi kararlari eler.
+  for (const dk of DAKIKALAR) {
+    const uc = [];
+    for (const tur of [1, 2, 3]) { tohumla(kar + '|' + dk + '|yet|' + tur); uc.push(dakikaBaskisi(kar, dk, true)); }
+    uc.sort((x, y) => x - y);
+    satir.push(uc[1]);
+  }
   tablo[kar] = satir;
   console.log('  ' + kar.padEnd(9) + DAKIKALAR.map((d, i) => ('dk' + d + ':' + satir[i] + 's')).join('  '));
 }
@@ -229,6 +255,7 @@ console.log('\n--- YETENEKLER FARK YARATIYOR MU (dk 9 ve 13) ---');
 const yetFark = [];
 for (const kar of KARAKTERLER) {
   for (const dk of [9, 13]) {
+    tohumla(kar + '|' + dk + '|yetsiz');
     const yok = dakikaBaskisi(kar, dk, false);
     const var_ = tablo[kar][DAKIKALAR.indexOf(dk)];
     yetFark.push({ kar, dk, yeteneksiz: yok, yetenekli: var_ });

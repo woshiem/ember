@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.1.2';
+  const VERSION = '1.1.4';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -820,15 +820,24 @@
   // NOT: bilinçli olarak otomatik duraklatma YOK — tab değişince/odak kaybında oyun durmaz.
   canvas.addEventListener('click', () => {
     unlockAudio();
+    // TUSLAR KARTLARDAN ONCE BAKILIR.
+    // Kartlar uiButtons ta degil, ayri bir listede (cardRects) tutuluyor ve
+    // eskiden once ONLARA bakiliyordu. Kartin sagustundeki ✕ (surgun) tusu
+    // kart dikdortgeninin TAMAMEN icinde: tiklama karta gidiyor, oyuncu karti
+    // havuzdan atmak isterken tam tersini yapip KARTI ALIYORDU (olculdu: tikla,
+    // seviye 2 -> 3, surgun hakki hic azalmiyor). Oyun ekranda
+    // "✕ = banish this card (N)" yazdigi halde tus hic calismiyordu.
+    // Testler gormuyordu cunku hepsi mantigi E.cheat.banish(i) kancasindan
+    // deniyordu; TUS yolu hic calistirilmamisti. test/ui.js artik GERCEK
+    // tiklama olayini gonderiyor.
+    for (const b of uiButtons) {
+      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return uiAction(b);
+    }
     if (state === 'upgrade') {
       for (let i = 0; i < cardRects.length; i++) {
         const r = cardRects[i];
         if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) return chooseUpgrade(i);
       }
-      // kart dışına tıklandıysa AŞAĞI düş — "Yenile" butonu da çalışsın (eskiden burada return vardı)
-    }
-    for (const b of uiButtons) {
-      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return uiAction(b);
     }
   });
   function setSliderFromMouse(s) {
@@ -1817,11 +1826,19 @@
     const count = clamp(challengeMul, 1, 4);   // 1 sunak -> 2 boss, 2 sunak -> 4 boss
     const mk = (px2, py2, extra) => Object.assign({
       boss: true, type: 'boss', tier: bossTier, name: def.name, color: def.color,
-      // Temas hasari: erken oyunda daha sert, gec oyunda daha az firlamis.
-      // 25*(1+(m-1)*0.30) 2. dakikada 40 (canin %18'i, onemsiz), 8. dakikada 188
-      // (%83, neredeyse aninda olum) veriyordu. Yeni egri 37 -> 107: boss'a degmek
-      // kosunun her yerinde AGIR bir ceza, ama hicbir yerde "bir dokunusta bitti" degil.
-      x: px2, y: py2, r: 40, hp, maxHp: hp, speed: 62, dmg: 38 * (1 + (m - 1) * 0.22) * (1 + bossTier * 0.12), score: 500, xpv: 5,
+      // TEMAS HASARI menace'a BAGLI DEGIL — normal dusmanlarla AYNI egride.
+      // Bu satir menace kullaniyordu; oysa menace ussel (phaseMul = 1.5^dakika) ve
+      // normal dusman hasari tam bu yuzden ondan AYRILMISTI (bkz. dmgMul). Boss
+      // geride kalinca egri patliyordu. OLCULDU (tier 1, THE GREAT EYE):
+      //   dk8   243 temas /  85 mermi      dk10   674 / 236      dk12  1.889 / 661
+      //   dk16  14.102 / 4.936             dk20  97.770 / 34.220
+      // Tam build'in cani ~226: dk10'da TEK MERMI oldurucuydu ve Gozcu 4'lu seri +
+      // 24'luk halka atiyor. Kodun kendi hedefi de tutmuyordu (yorumda '37 -> 107'
+      // yaziyordu, olculen deger dk8'de 243).
+      // Yeni egri 38 * dmgMul() * tier — kara hayaletin daima ~1.18 kati:
+      //   dk8 183/40   dk12 481/106   dk16 1.024/225   dk20 1.875/413
+      // Tek vurusta olum dk16'dan sonra: 'olum kacinilmaz ama GEC' kurali duruyor.
+      x: px2, y: py2, r: 40, hp, maxHp: hp, speed: 62, dmg: 38 * dmgMul() * (1 + bossTier * 0.12), score: 500, xpv: 5,
       ocd: 0, ph: rand(0, TAU), rot: 0, ang: 0,
       // KRITIK: boss'lar ekran-giris kapisindan MUAF. Kendi uyari bannerlari var ve
       // bazi boss AI'lari kenarda duruyor -> 'entered' hic true olmayip OLUMSUZ kaliyorlardi.
@@ -1855,8 +1872,11 @@
     // 8. dakikada oyuncunun cani 150+, zirhi var — mesafeden dovusen boss'lar (Gozcu,
     // Kristal, Kaos) hicbir sey yapamiyordu. Temas hasari zaten sureyle olcekleniyordu,
     // mermi de ayni egriyi izlesin.
-    const dmg = Math.max(14, Math.round((src.dmg || 30) * 0.35));
-    ebullets.push({ x: src.x + Math.cos(a) * src.r, y: src.y + Math.sin(a) * src.r, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 7, dmg, life: 7 });
+    // 0.35 idi. Temasa girmek KACINILABILIR (boss'a dokunma), ama 24 mermilik
+    // bir halkanin ya da 5 mermilik bir yelpazenin tamami kacinilabilir degil.
+    // OLCULDU: 0.22 ile Golge Yutan in 5 li yelpazesi ciplak canin %130 u idi
+    const dmg = Math.max(14, Math.round((src.dmg || 30) * 0.16));
+    ebullets.push({ x: src.x + Math.cos(a) * src.r, y: src.y + Math.sin(a) * src.r, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 7, dmg, life: 7, ph: rand(0, TAU) });
   }
   function updateBossAI(e, dt, ang, dp) {
     e.rot += dt * 0.8;
@@ -2900,7 +2920,7 @@
               // Hasar SABIT 9 idi ve hic olceklenmiyordu: temas hasari sureyle
               // buyurken mermi 5. dakikadan sonra tamamen etkisiz kaliyordu.
               // Boss mermileriyle ayni mantik: dusmanin KENDI hasarindan turer.
-              ebullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * 175, vy: Math.sin(ang) * 175, r: 6, dmg: Math.max(9, Math.round((e.dmg || 12) * 0.5)), life: 6 });
+              ebullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * 175, vy: Math.sin(ang) * 175, r: 6, dmg: Math.max(9, Math.round((e.dmg || 12) * 0.5)), life: 6, ph: rand(0, TAU) });
             }
           } else if (e.type === 'healer') {          // mesafe korur, çevreyi iyileştirir
             if (dp < 340) { e.x -= Math.cos(ang) * sp * dt; e.y -= Math.sin(ang) * sp * dt; }
@@ -3006,7 +3026,7 @@
         // patlayıcı elit: ölünce nova (özellik 6)
         if (e.mod === 'volatile') {
           novas.push({ cx: e.x, cy: e.y, r: 12, max: 200, dmg: 0, hits: new Set(), enemyBlast: true });
-          for (let a = 0; a < 12; a++) ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a * TAU / 12) * 160, vy: Math.sin(a * TAU / 12) * 160, r: 6, dmg: 14, life: 4 });
+          for (let a = 0; a < 12; a++) ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a * TAU / 12) * 160, vy: Math.sin(a * TAU / 12) * 160, r: 6, dmg: 14, life: 4, ph: rand(0, TAU) });
           addShake(7); SFX.big();
         }
         const n = e.type === 'elite' ? 8 : e.type === 'brute' ? 2 : 1;
@@ -4761,7 +4781,31 @@
       ctx.globalAlpha = 1;
       glow(v.x, v.y, 10, '#b388ff', 0.9);
     }
-    for (const b of ebullets) { glow(b.x, b.y, b.r, '#ff7ab8', 0.9); glow(b.x, b.y, b.r * 0.45, '#ffd0e4', 0.9); }
+    // DUSMAN MERMISI TOPLANABILIR BIR SEYE BENZEMEMELI.
+    // Eskiden yumusak pembe bir yuvarlakti: glow(r=7,'#ff7ab8') + cekirdek '#ffd0e4'.
+    // CAN KALBI ise glow(r=4.5,'#ff7a9a') + cekirdek '#ffd0dd' — ayni renk ailesi
+    // (kirmizi ve yesil kanallari BIREBIR ayni: ff,7a), ayni yumusak yuvarlak siluet,
+    // ayni eklemeli (lighter) parlama. Oyuncu mermiyi CAN ya da XP sanip UZERINE
+    // gidiyordu — ozellikle 4'lu seri ve 24'luk halka atan THE GREAT EYE'da.
+    // Yesil/pembe ayrimi renk korlugunde de en klasik karisan cifttir.
+    // Yeni dil: SERT KENARLI, koyu konturlu, donen bir elmas + kirmizi-turuncu.
+    // Toplananlarin hicbiri boyle degil (XP yesil yildiz, altin sari daire, can
+    // pembe yumusak kalp) ve kontur sayesinde parlama corbasinda kaybolmuyor.
+    for (const b of ebullets) glow(b.x, b.y, b.r * 1.2, '#ff2d00', 0.5);
+    ctx.globalCompositeOperation = 'source-over';
+    for (const b of ebullets) {
+      const k = b.r * 1.25;
+      ctx.save();
+      ctx.translate(b.x, b.y); ctx.rotate(menuT * 3 + (b.ph || 0));
+      ctx.beginPath();
+      ctx.moveTo(0, -k); ctx.lineTo(k * 0.72, 0); ctx.lineTo(0, k); ctx.lineTo(-k * 0.72, 0); ctx.closePath();
+      ctx.fillStyle = '#ff3b1f'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#2a0600'; ctx.stroke();
+      ctx.fillStyle = '#ffe9d6';
+      ctx.beginPath(); ctx.arc(0, 0, k * 0.3, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'lighter';   // blok geri kalani eklemeli cizim bekliyor
     // mermiler: iz bırakan kıvılcımlar
     ctx.lineCap = 'round';
     pIn('mermiler');
@@ -6293,8 +6337,13 @@
     }
     if (boardMode === 'global') {
       // Survival time is the game's real metric, so the global board can rank by it.
-      button(W / 2 - 150, py + 88, 140, 26, 'By score', 'bsort', 'score', boardSort === 'score' ? '#7bffce' : '#5a6b8c');
-      button(W / 2 + 10, py + 88, 140, 26, 'By time', 'bsort', 'time', boardSort === 'time' ? '#7bffce' : '#5a6b8c');
+      // SEKMELERIN ALTINDA, DEGMEDEN. Sekmeler py+58 den basliyor ve 32 px:
+      // py+90 da bitiyorlar. Siralama tuslari py+88 de basliyordu, yani 2 px
+      // ust uste biniyorlardi ve tuslar sirayla denendigi icin o bantta
+      // tiklama SEKMEYI degistiriyordu. Liste basligi py+140 ta: 94+26=120,
+      // arada yer var.
+      button(W / 2 - 150, py + 94, 140, 26, 'By score', 'bsort', 'score', boardSort === 'score' ? '#7bffce' : '#5a6b8c');
+      button(W / 2 + 10, py + 94, 140, 26, 'By time', 'bsort', 'time', boardSort === 'time' ? '#7bffce' : '#5a6b8c');
       y = py + 140;
     }
     if (boardMode === 'global') {
@@ -7016,6 +7065,10 @@
         if (!meta.chars.includes(id)) meta.chars.push(id); meta.selChar = id; },
       item(id) { if (!ITEM_DEFS[id]) throw new Error('bilinmeyen item: ' + id); pickupItem(id); },
       bossNow() { bossPending = true; },
+      // Test: SIRADAKI boss'un tipini sec. bossTier = bossCount % BOSSES.length
+      // oldugu icin taze bir kosuda bossNow() hep tier 0 (Golem) doguruyordu:
+      // 'THE GREAT EYE'i olctugunu saNAN bir test aslinda Golem'i olcuyordu.
+      bossKind(n) { bossCount = n; },
       // Tek boss'u aninda oldur (test: ganimet toplanmadan spawn olur)
       killBoss() { const b = liveBosses()[0]; if (b) { const i = enemies.indexOf(b); if (i >= 0) enemies.splice(i, 1); onBossDeath(b); } },
       killAllBosses() { for (const b of liveBosses()) { const i = enemies.indexOf(b); if (i >= 0) enemies.splice(i, 1); onBossDeath(b); } },
@@ -7300,6 +7353,10 @@
       // spd: kacis botu ileri bakis yaparken dusmanin ne kadar yaklasacagini
       // bilmek zorunda; olmadan dusmanlari SABIT saniyor ve olcum iyimser cikiyor.
       spd: Math.round(e.speed || 0), frz: e.frz > 0 ? 1 : 0 })); },
+    // Ucusan DUSMAN MERMILERI. Denge testi mermi hasarini ARITMETIKLE
+    // turetiyordu (temas * oran); oran kodda degisince test eski oranla hesap
+    // yapip yanlis yuzde uretiyordu. Artik gercek merminin kendi degeri okunur.
+    peekEBullets() { return ebullets.map(b => ({ x: Math.round(b.x), y: Math.round(b.y), r: b.r, dmg: b.dmg })); },
     // çizim/simülasyon hatası sayacı — sürüm öncesi regresyon testi için
     errors() { return { count: errCount, last: lastErr }; },
     // test: wrapFit kac kez metni kutusuna SIGDIRAMADI (9 px tabanina ragmen)
@@ -7318,7 +7375,12 @@
         W: olcekli ? UI_W : W, H: olcekli ? UI_H : H,
         ekranW: W, ekranH: H,
         panel: sonPanel && Object.assign({}, sonPanel),
-        buttons: uiButtons.map(b => ({ id: b.id, data: b.data, x: b.x, y: b.y, w: b.w, h: b.h }))
+        buttons: uiButtons.map(b => ({ id: b.id, data: b.data, x: b.x, y: b.y, w: b.w, h: b.h })),
+        // KARTLAR AYRI BIR LISTE (cardRects) ve tiklama ONCE onlara bakiyor,
+        // sonra uiButtons a dusuyor. Yani bir kart bir tusun ustune binerse
+        // tiklamayi CALAR. Oyunun en cok tiklanan yuzeyi buydu ve testlere
+        // hic gorunmuyordu.
+        kartlar: cardRects.map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h }))
       };
     },
     peekChallenges() { return challenges.map(c => ({ x: Math.round(c.x), y: Math.round(c.y), ttl: Math.round(c.ttl) })); },
