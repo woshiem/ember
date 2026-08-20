@@ -268,7 +268,11 @@ console.log('--- 8) KOSU SONU ODULU: UZUN KOSU GERCEKTEN KAZANDIRIYOR MU ---');
               ondort: E.cheat.payout(5575, 8000000), yirmi: E.cheat.payout(11538, 36500000) };
   check('odul sureyle birlikte artiyor', N.bes < N.on && N.on < N.ondort && N.ondort < N.yirmi, N);
   // Kullanici sikayeti: "2000 altin cok kotu yani 20 dakika icin".
-  check('20 dakikalik kosu anlamli oduluyor (>=6000)', N.yirmi >= 6000, N);
+  // ESIK GUNCELLENDI: odul egrisi Alex'in istegiyle bir tik dusuruldu
+  // (0.80/3 + 0.42/2.5  ->  0.78/2.5 + 0.40/2.0). Olculen yeni degerler:
+  //   5dk 473 · 10dk 992 · 14dk 3.244 · 20dk 5.803
+  // Korunan sey MUTLAK sayi degil, 20 dakikanin HALA hatiri sayilir olmasi.
+  check('20 dakikalik kosu anlamli oduluyor (>=4500)', N.yirmi >= 4500, N);
   // Ama sinirsiz da degil: tek kosuda kalici guclerin (~186.000) onda birinden
   // fazlasi acilmamali, yoksa ilerleme yine iki kosuda bitiyor.
   check('tek kosu kalici guclerin %10undan fazlasini vermiyor', N.yirmi < 18600, N);

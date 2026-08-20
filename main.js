@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.1.5';
+  const VERSION = '1.2.0';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -606,7 +606,7 @@
     hasteT = 0, rageT = 0, invulnT = 0,
     hordeT = 90, hordeCount = 0, resumeCount = 0, decoys = [], noHitT = 0, damageTaken = 0, goldFromKills = 0,
     skillUses = 0, bossesKilled = 0, diff, dailyT = 0,
-    runBuffs = {}, merchants = [], merchantT = 55, shopItems = [], rerolls = 0, merchSuppressed = false,
+    runBuffs = {}, merchants = [], merchantT = 180, shopItems = [], rerolls = 0, merchSuppressed = false,
     shopBought = {},         // magazadan alinanlar: build ekraninda gorunsun
     itemSkips = 0,           // kaç kez item reddedildi (3'ten sonra yeni item düşmez)
     freeRerolls = 0, revivesLeft = 0, banished = {}, banishLeft = 2,   // kalıcı güçlendirmeler + kart yasaklama
@@ -614,6 +614,7 @@
     textInput = null,        // oyun içi metin girdisi (tarayıcı prompt'u YOK)
     noPull = false,          // TEST anahtarı: menzil DIŞI ödül sürüklenmesini kapatır
     flash = 0, bannerT = 0, bannerTxt = '', bannerCol = '#ffb347', introduced = {}, milestoneShown = {},
+    evreSayac = {}, maksSv = 0,
     skorSon = 0, skorPop = 0,                        // HUD skor artis vurgusu (TDZ: reset() bunlardan once calisiyor)
     treasureT = 60, phaseShown = {}, bossCount = 0, nextBossAt = 120, shotCount = 0, pulseT = 0,
     quitHold = 0;                                       // L basılı tutunca menüye dönüş sayacı
@@ -733,6 +734,20 @@
     SFX.ui();
   }
   function showBanner(txt, col) { bannerT = 1.4; bannerTxt = txt; bannerCol = col || '#ffb347'; }
+  // EVRE GERI SAYIMI. Hedef ana 4 dakikadan az kaldiysa, her TAM dakika icin
+  // bir kez duyurur (4, 3, 2, 1). Ayni dakika iki kez duyurulmaz.
+  // Sayi kalibin icine sonradan konur: '%s' ONCE cevrilir, sonra doldurulur —
+  // boylece anahtar eslesmesi rakam yuzunden kacmaz.
+  function geriSayimDuyur(hedefSn, anahtar, kalip) {
+    const kalan = hedefSn - time;
+    if (kalan <= 0 || kalan > 245) return;
+    const dk = Math.ceil(kalan / 60);
+    if (dk < 1 || dk > 4) return;
+    const k = anahtar + dk;
+    if (evreSayac[k]) return;
+    evreSayac[k] = 1;
+    toast(tr(kalip).replace('%s', dk));
+  }
 
   const keys = {};
   addEventListener('keydown', e => {
@@ -1086,11 +1101,12 @@
     hasteT = 0; rageT = 0; invulnT = 0; svIyiCd = 0;
     hordeT = 90; hordeCount = 0; resumeCount = 0;
     noHitT = 0; damageTaken = 0; goldFromKills = 0; skillUses = 0; bossesKilled = 0;
-    runBuffs = {}; merchants = []; merchantT = 55; shopItems = []; rerolls = 0; itemSkips = 0; itemDropCd = 0;
+    runBuffs = {}; merchants = []; merchantT = 180; shopItems = [];   // ilk magaza 3. dakika rerolls = 0; itemSkips = 0; itemDropCd = 0;
     shopBought = {};
     gucDusCd = 0; kalpDusCd = 0; altinDusCd = 0;
     challenges = []; challengeShown = {}; challengeMul = 1; banished = {}; banishLeft = 2;
     flash = 0; bannerT = 0; introduced = {}; milestoneShown = {}; treasureT = 60; phaseShown = {};
+    evreSayac = {}; maksSv = 0;
     bossCount = 0; nextBossAt = 120; shotCount = 0; pulseT = 0;
     player.crit = 0;
     diff = DIFFS.normal;   // tek zorluk; gerçek zorluk zamanla artan spawn/HP'den gelir
@@ -1250,7 +1266,9 @@
   }
 
   // Sarsıntı tavanı düşük tutulur; yoğun oyunda (yüzlerce kesim/sn) sürekli maxlanıp mide bulandırmasın.
-  function addShake(n) { if (meta.settings.shake) shake = Math.min(shake + n, 7); }
+  // SARSINTI KISILDI (Alex: 'cok geliyor'). Cagri yerlerindeki goreli siddet
+  // korunuyor, genel siddet yariya iniyor ve tavan 7 -> 3.5.
+  function addShake(n) { if (meta.settings.shake) shake = Math.min(shake + n * 0.5, 3.5); }
   // İri ölüm vurgusu için soğutma. Sahnede ne kadar çok iri düşman varsa aralık
   // o kadar uzar — vurgu ancak SEYREK olduğunda vurgudur.
   let bigFxT = 0, powerFxT = 0;
@@ -1788,7 +1806,8 @@
     state = 'play';
     // Sayaç mağaza KAPANINCA kurulur. Eskiden tüccar sahadayken de işliyordu:
     // 70 sn bekleyip alışverişi geç yaparsan hemen bir sonraki tüccar geliyordu.
-    merchantT = 95;
+    // MAGAZA ARALIGI 2 DAKIKA (Alex): sayac magaza KAPANINCA kurulur.
+    merchantT = 120;
     if (xp >= xpNext) levelUp();       // mağazada 'Anında Seviye' aldıysan kart ekranı şimdi açılır
     SFX.ui();
   }
@@ -1963,7 +1982,7 @@
     meta.counters.bosses++; bossesKilled++;
     unlockAch('boss1');
     if (meta.counters.bosses >= 5) unlockAch('boss5');
-    hitStop = 0.5;
+    hitStop = 0.22;
     addShake(14);
     addParticles(e.x, e.y, e.color, 60, 380);
     addParticles(e.x, e.y, '#ffffff', 25, 300);
@@ -2100,7 +2119,7 @@
         shieldT = Math.max(shieldT, 3); invulnT = Math.max(invulnT, 2);
         for (const en of enemies) if (!en.boss) knockEnemy(en, (en.x - player.x) * 0.6, (en.y - player.y) * 0.6);
         showBanner('🔥 RISEN FROM ASH', '#ff5a4a');
-        flash = 1; addShake(14); hitStop = Math.max(hitStop, 0.3); SFX.milestone();
+        flash = 1; addShake(14); hitStop = Math.max(hitStop, 0.15); SFX.milestone();
         return;
       }
       player.hp = 0; state = 'over';
@@ -2258,7 +2277,10 @@
     //    5 dk  ~670   ·  10 dk ~1.430  ·  14 dk ~3.500  ·  20 dk ~9.000
     // (Once: 5 dk ~430 · 10 dk ~450 · 20 dk ~2.150 — yani 20 dakika 10 dakikanin
     //  ancak 4 kati ediyordu; simdi 6 kati ve mutlak deger anlamli.)
-    return Math.round(Math.pow(Math.max(0, gr), 0.80) * 3 + Math.pow(Math.max(0, sc), 0.42) * 2.5);
+    // ODUL BIR TIK DAHA DUSURULDU (Alex). Gercek olculen kosu degerleriyle:
+    //    5dk 557->397   10dk 1.876->1.280   14dk 5.191->3.361   20dk 9.099->5.808
+    // Egrinin SEKLI korundu: 20 dakika hala 5 dakikanin ~15 kati.
+    return Math.round(Math.pow(Math.max(0, gr), 0.78) * 2.5 + Math.pow(Math.max(0, sc), 0.40) * 2.0);
   }
   function endRun() {
     korGained = runPayout(goldRun, score);
@@ -2377,12 +2399,22 @@
       // HER SEY MAKSTA: eskiden burada `state` 'upgrade'de takili kalip oyunu
       // kitliyordu (kart ekrani acik ama secenek yok). Artik kosu devam eder ve
       // seviye bosa gitmesin diye kalici odul verilir.
-      svIyilesme(30);
-      runBuffs.dmg = (runBuffs.dmg || 0) + 0.06;
-      goldRun += 3; altinSay('seviye-makste', 3);   // gec oyunda saniyede birkac seviye atlaniyor
+      // ON SEVIYEDE BIR, TOPLUCA (Alex): eskiden HER seviyede banner ciciyordu.
+      // 15. dakikada saniyede birkac seviye atlandigi icin ekranda surekli
+      // 'TUM YUKSELTMELER MAKSTA' yaziyordu ve rahatsiz ediciydi. Odul de
+      // banner da 10 seviyede bir: toplam kazanc ayni, gosterim seyrek.
       state = 'play';
-      // METIN KODLA UYUSMUYORDU: "+40 gold" yaziyordu ama verilen 6 altin.
-      showBanner('\u2605 ALL UPGRADES MAXED \u2014 +6% damage, +6 gold', '#ffd700');
+      maksSv++;
+      if (maksSv % 10 === 0) {
+        const kat = 10;
+        svIyilesme(30);
+        runBuffs.dmg = (runBuffs.dmg || 0) + 0.06 * kat;
+        const alt = 3 * kat;
+        goldRun += alt; altinSay('seviye-makste', alt);
+        // METIN KODLA BIREBIR: 0.06*10 = %60 hasar, 3*10 = 30 altin.
+        showBanner('\u2605 ALL UPGRADES MAXED \u2014 +60% damage, +30 gold', '#ffd700');
+        SFX.milestone();
+      }
       return;
     }
     state = 'upgrade';
@@ -2757,6 +2789,12 @@
         showBanner('HORDE INCOMING!', '#ff8a5a'); addShake(6); SFX.wave();
       }
       // hazine goblini: kaçar, öldürürsen jackpot (Megabonk klasiği)
+      // EVRE GERI SAYIMI (Alex): oyuncu ne geldigini onceden bilsin, merak etsin.
+      // Oyun akisini BOLMEZ: ustteki bildirim seridine dusup kendi kendine soner.
+      // Dakika basinda bir kez: 4. dakikadan itibaren WRAITH icin, 8. dakikadan
+      // itibaren REAPER icin. Ad'lar her dilde Ingilizce kalir (EMBER_KEEP_EN).
+      geriSayimDuyur(CONTENT_END, 'w', 'WRAITHS AWAKEN IN %s MIN');
+      geriSayimDuyur(REAPER_AT, 'r', 'REAPERS ATTACK IN %s MIN');
       treasureT -= dt;
       if (treasureT <= 0 && !enemies.some(e => e.type === 'treasure')) {
         treasureT = 100;
@@ -2784,12 +2822,16 @@
         challenges.splice(i, 1); state = 'challenge'; SFX.lvl(); break;
       }
     }
-    if (!anyBoss() && bossWarnT <= 0 && merchants.length === 0 && state === 'play') merchantT -= dt;
+    // SAYAC BOSS SIRASINDA DA ISLER; yalnizca DOGUM boss'a takilir.
+    // Eskiden sayac boss varken duruyordu: dk2 boss'u araya girdigi icin
+    // 'ilk magaza 3. dakikada' hedefi 3:56'ya kayiyordu (olculdu). Artik
+    // sayac 3:00'da doluyor, tuccar boss olur olmaz geliyor.
+    if (merchants.length === 0 && state === 'play') merchantT -= dt;
     if (merchantT <= 0 && merchants.length === 0 && !anyBoss() && bossWarnT <= 0 && !merchSuppressed) {
       merchantT = 999;   // magaza kapanana kadar yeni tuccar yok
       const a = rand(0, TAU), dist = 200;              // oyuncudan sabit mesafede, üstüne değil
       // ttl: meydan okuma sunağı gibi tüccar da sonsuza kadar beklemez.
-      const p = { x: clamp(player.x + Math.cos(a) * dist, 60, W - 60), y: clamp(player.y + Math.sin(a) * dist, 60, H - 60), ph: 0, ttl: 75 };
+      const p = { x: clamp(player.x + Math.cos(a) * dist, 60, W - 60), y: clamp(player.y + Math.sin(a) * dist, 60, H - 60), ph: 0, ttl: 30 };   // magaza suresi 30 sn (Alex)
       merchants.push(p);
       toast('🛒 A merchant has arrived! Walk to them', true); SFX.buy();
     }
@@ -2799,7 +2841,8 @@
         mc.ttl -= dt;
         // Süresi dolan tüccar gider ve sayaç yeniden kurulur — yoksa dokunulmayan
         // bir figür koşunun sonuna kadar yeni tüccarı engelliyordu.
-        if (mc.ttl <= 0) { merchants.splice(i, 1); merchantT = 60; continue; }
+        // Dokunulmadan giden tuccar da ayni araliga tabi: 2 dakika.
+        if (mc.ttl <= 0) { merchants.splice(i, 1); merchantT = 120; continue; }
       }
       if (dist2(mc.x, mc.y, player.x, player.y) < (player.r + 22) * (player.r + 22)) {
         merchants.splice(i, 1); openShop();
@@ -2956,12 +2999,17 @@
             // Kenar payi govdesinden GENIS: kenara yapisip yari yari gorunmez olmasin,
             // hem de vurulabilir bandin icinde kalsin. Yan kacis da sinirlaniyordu
             // (once kirpiliyor sonra kirpilmadan ekleniyordu — bir kare disari tasabiliyordu).
-            const pay = e.r + 24;
+            // ORTA ALANDA KALIR (Alex): kenara/koseye kacinca HUD'un altina
+            // giriyor ve ne oldugu anlasilmiyordu. Kacis alani ekranin ortasiyla
+            // sinirli; ust pay daha genis cunku sure/boss barlari orada.
+            const payX = Math.max(e.r + 24, W * 0.16);
+            const payUst = Math.max(e.r + 24, H * 0.22);
+            const payAlt = Math.max(e.r + 24, H * 0.16);
             const flx = e.x - Math.cos(ang) * sp * dt, fly = e.y - Math.sin(ang) * sp * dt;
-            e.x = clamp(flx, pay, W - pay); e.y = clamp(fly, pay, H - pay);
-            if (Math.abs(flx - e.x) > 0.1) {          // köşeye sıkıştı: kenar boyunca yana kaç
-              e.y = clamp(e.y + Math.sin(ang + Math.PI / 2) * sp * dt, pay, H - pay);
-              e.x = clamp(e.x + Math.cos(ang + Math.PI / 2) * sp * dt, pay, W - pay);
+            e.x = clamp(flx, payX, W - payX); e.y = clamp(fly, payUst, H - payAlt);
+            if (Math.abs(flx - e.x) > 0.1 || Math.abs(fly - e.y) > 0.1) {   // sinira dayandi: yana kac
+              e.y = clamp(e.y + Math.sin(ang + Math.PI / 2) * sp * dt, payUst, H - payAlt);
+              e.x = clamp(e.x + Math.cos(ang + Math.PI / 2) * sp * dt, payX, W - payX);
             }
             e.ttl -= dt;
             if (e.ttl <= 0) { addParticles(e.x, e.y, '#ffd700', 14, 200); enemies.splice(i, 1); toast('The treasure escaped!'); continue; }
@@ -3002,7 +3050,7 @@
         // 10dk sonrası baskın düşman hayalet ve hepsi "iri", saniyede birkaçı
         // ölüyordu; hitStop hiç bitmeyip oyun sürekli %15 hızda kalıyor ve ekran
         // durmadan sarsılıyordu (oyuncuya "kasma" olarak geliyordu).
-        if (big && bigFxHazir()) { addShake(2); hitStop = Math.max(hitStop, 0.06); ring(e.x, e.y, e.r * 4, '#fff3d6', 4, 700); }
+        if (big && bigFxHazir()) { addShake(2); hitStop = Math.max(hitStop, 0.03); ring(e.x, e.y, e.r * 4, '#fff3d6', 4, 700); }
         else if (!big && enemies.length < 70) ring(e.x, e.y, e.r * 2.4, e.color, 2, 520);                          // normal ölümde küçük halka (yoğunlukta kapalı)
         // bölünen düşman: iki küçük çocuk (özellik 7)
         if (e.type === 'splitter' && (e.gen || 0) < 1) {
@@ -3016,7 +3064,7 @@
         }
         // hazine goblini: jackpot!
         if (e.type === 'treasure') {
-          showBanner('💰 TREASURE!', '#ffd700'); flash = 0.7; hitStop = Math.max(hitStop, 0.2); addShake(12);
+          showBanner('💰 TREASURE!', '#ffd700'); flash = 0.7; hitStop = Math.max(hitStop, 0.1); addShake(12);
           chests.push({ x: e.x, y: e.y, ph: 0 });
           dropItemAt(e.x + rand(-30, 30), e.y);
           hearts.push({ x: e.x + rand(-30, 30), y: e.y, ph: 0 });
@@ -6970,7 +7018,11 @@
   let last = performance.now();
   let frozen = false;
   function stepSim(dt) {
-    if (hitStop > 0) { hitStop -= dt; dt *= 0.15; }   // öldürme anı slow-mo
+    // AGIR CEKIM YUMUSATILDI (Alex: 'ekran asiri kasiyor').
+    // Bu bir donma degil, oyunu %15 hiza dusuren bir vurus efektiydi; iri
+    // dusman olumu her seferinde tetikledigi icin surekli takiliyor gibi
+    // hissettiriyordu. Hiz %15 -> %40, sureler de asagida yariya indi.
+    if (hitStop > 0) { hitStop -= dt; dt *= 0.40; }   // öldürme anı slow-mo
     if (state === 'play') update(dt);
     shake -= shake * Math.min(1, dt * 8); if (shake < 0.05) shake = 0;
     menuT += dt;
@@ -7362,6 +7414,9 @@
     // turetiyordu (temas * oran); oran kodda degisince test eski oranla hesap
     // yapip yanlis yuzde uretiyordu. Artik gercek merminin kendi degeri okunur.
     peekEBullets() { return ebullets.map(b => ({ x: Math.round(b.x), y: Math.round(b.y), r: b.r, dmg: b.dmg })); },
+    // Ekranda duran BILDIRIMLER (evre geri sayimi gibi akisi bolmeyen duyurular
+    // baska turlu dogrulanamiyor: kendi kendine gelip soniyorlar).
+    peekToasts() { return toasts.map(t => t.raw); },
     // çizim/simülasyon hatası sayacı — sürüm öncesi regresyon testi için
     errors() { return { count: errCount, last: lastErr }; },
     // test: wrapFit kac kez metni kutusuna SIGDIRAMADI (9 px tabanina ragmen)

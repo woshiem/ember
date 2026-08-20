@@ -105,7 +105,21 @@ function birlesimler(tr) {
   ek('sunucu ipucu', tr('Leave empty to auto-detect: ') + 'https://x.dev', ['Leave empty to auto-detect: ']);
   ek('altin yagmuru', '+45 gold', ['+45 gold']);
   ek('sandik bos', '+25 gold', ['+25 gold']);
-  ek('hepsi maxta', '★ ALL UPGRADES MAXED — +6% damage, +6 gold', ['ALL UPGRADES MAXED']);
+  // METIN KAYNAKTAN OKUNUR, kopyalanmaz. Bu satir once elle yazilmis bir
+  // kopyaydi; oyun metni degisince (odul 10 seviyede bir toplanip +60%/+30
+  // olunca) test hala ESKI anahtari ariyordu ve dort dilde "ceviri yok" diye
+  // kirmizi yaniyordu — oysa ceviriler yerindeydi, testin kopyasi eskimisti.
+  {
+    const kaynak = fs.readFileSync(path.join(KOK, 'main.js'), 'utf8');
+    const im = "showBanner('";
+    const i0 = kaynak.indexOf(im + '\\u2605 ALL UPGRADES MAXED');
+    if (i0 < 0) throw new Error('makste banner metni main.js icinde bulunamadi');
+    const i1 = kaynak.indexOf("'", i0 + im.length);
+    const metin = kaynak.slice(i0 + im.length, i1)
+      .split('\\u2605').join('\u2605')
+      .split('\\u2014').join('\u2014');
+    ek('hepsi maxta', metin, ['ALL UPGRADES MAXED']);
+  }
   return L;
 }
 

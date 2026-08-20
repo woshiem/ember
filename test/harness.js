@@ -1091,7 +1091,10 @@ check('yukseltme kalmayinca kart ekraninda takilmaz', E.state().state === 'play'
 // 72) MAGAZA SIKLIGI: tuccar sahadayken sayac ISLEMEZ, magaza kapaninca kurulur
 E.start('ember'); E.cheat.godhp(); E.cheat.suppressMerchant(false);
 {
-  for (let i = 0; i < 4000 && !E.state().merchants; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.cheat.killAllBosses(); E.step(1, 1/60); }
+  // ILK MAGAZA 3. DAKIKADA (Alex). Eskiden 55. saniyedeydi ve bu dongu 4000
+  // kare (66 sn) bekliyordu; yeni zamanlamada 180 sn gerekiyor.
+  for (let i = 0; i < 14000 && !E.state().merchants; i++) { if (E.state().state === 'upgrade') { E.choose(0); continue; } E.cheat.godhp(); E.cheat.killAllBosses(); E.step(1, 1/60); }
+  check('ilk magaza 3. dakika civarinda geliyor', E.state().time >= 175 && E.state().time <= 215, E.state().time);
   check('tuccar geldi', E.state().merchants >= 1, E.state().merchants);
   // Tuccara DOKUNMADAN bekle: ayni anda ASLA birden fazla tuccar olmamali.
   // (Suresi dolan gider, sonra yenisi gelebilir - o normal.)

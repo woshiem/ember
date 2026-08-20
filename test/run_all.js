@@ -54,6 +54,10 @@ const jobs = [
   // bir listede; tiklama once kartlara bakiyordu ve kartin uzerindeki ✕
   // (surgun) tusu hic calismiyordu. Gercek tiklama olayi gonderilir.
   ['ui.js', [], here],
+  // KLAVYE: ui.js yalnizca fareyi siniyordu. Esc davranisi, Tab ile build,
+  // Q/E yetenek, 1/2/3 kart secimi, hareket ve ad girisi ayri kod yollari.
+  // Gercek KeyboardEvent gonderilir.
+  ['klavye.js', [], here],
   // BOSS HASARI + DUSMAN MERMISININ OKUNABILIRLIGI: boss hasari menace
   // egrisinde kalmisti (Gozcu nun 4 lu serisi ciplak canin %112 si) ve mermi
   // can kalbiyle ayni pembeydi (oyuncu uzerine gidiyordu).
