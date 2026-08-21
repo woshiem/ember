@@ -66,6 +66,11 @@ const jobs = [
   // geziniyor, yani esik testi sansi olcuyor. Bunun yerine DETERMINISTIK
   // "dokunus dayanimi" (maxHp / gercek temas hasari) olculur.
   ['dayanim.js', [], here],
+  // ISTENEN DAVRANISLAR: altin egrisi, magaza zamanlamasi/suresi, hazine
+  // goleminin orta alanda kalmasi, evre geri sayimi (10 dil), makste odulunun
+  // 10 seviyede bir toplanmasi, sarsinti/agir cekim degerleri. Hepsi SAYIYLA
+  // tanimli ve sayilar kolayca kayar; bekcisi olmadan sessizce degisirler.
+  ['istekler.js', [], here],
   // AKTIF YETENEKLER: yedisi de hic test edilmiyordu ve 'Time Freeze' (680 altin)
   // hicbir seyi dondurmuyordu. Her yetenek ACIKLAMASINDAKI etkiyle olculur.
   ['skills.js', [], here],

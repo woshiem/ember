@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.2.0';
+  const VERSION = '1.2.1';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -2798,7 +2798,15 @@
       treasureT -= dt;
       if (treasureT <= 0 && !enemies.some(e => e.type === 'treasure')) {
         treasureT = 100;
-        const p = edgePos(), hp = 120 + difficulty * 5;
+        // ORTA ALANDA DOGAR (Alex). edgePos() ekranin DISINDA bir nokta veriyor
+        // (-30 / W+30): goblin once HUD'un altindan iceri suzuluyordu ve ne
+        // oldugu anlasilmiyordu. Artik kacis sinirlariyla ayni kutunun icinde,
+        // oyuncudan da uzakta beliriyor.
+        const kx = Math.max(40, W * 0.18), kyU = Math.max(40, H * 0.24), kyA = Math.max(40, H * 0.18);
+        let p = { x: rand(kx, W - kx), y: rand(kyU, H - kyA) };
+        for (let d = 0; d < 8 && Math.hypot(p.x - player.x, p.y - player.y) < 220; d++)
+          p = { x: rand(kx, W - kx), y: rand(kyU, H - kyA) };
+        const hp = 120 + difficulty * 5;
         enemies.push({ type: 'treasure', x: p.x, y: p.y, r: 15, hp, maxHp: hp, speed: 165, dmg: 0, score: 100, xpv: 3, color: '#ffd700', ocd: 0, ph: rand(0, TAU), rot: 0, ang: 0, rFull: 15, spawnT: 0.35, ttl: 12 });
         showBanner('💰 TREASURE GOBLIN \u2014 catch it!', '#ffd700'); SFX.wave();
       }
