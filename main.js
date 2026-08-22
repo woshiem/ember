@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   // Surum: menude gorunur, hata bildiriminde ise yarar. TEK yerde dursun —
   // uc ayri yerde elle yaziliydi ve guncellenmeyi unutuyordu.
-  const VERSION = '1.2.2';
+  const VERSION = '1.3.0';
 
   // Canvas fontu DOM gibi otomatik yüklenmez — gömülü Russo One'ı açıkça tetikle.
   try {
@@ -614,7 +614,7 @@
     textInput = null,        // oyun içi metin girdisi (tarayıcı prompt'u YOK)
     noPull = false,          // TEST anahtarı: menzil DIŞI ödül sürüklenmesini kapatır
     flash = 0, bannerT = 0, bannerTxt = '', bannerCol = '#ffb347', introduced = {}, milestoneShown = {},
-    evreSayac = {}, maksSv = 0,
+    evreSayac = {}, maksSv = 0, shakeT = 0, shakeFaz = 0,
     skorSon = 0, skorPop = 0,                        // HUD skor artis vurgusu (TDZ: reset() bunlardan once calisiyor)
     treasureT = 60, phaseShown = {}, bossCount = 0, nextBossAt = 120, shotCount = 0, pulseT = 0,
     quitHold = 0;                                       // L basılı tutunca menüye dönüş sayacı
@@ -1106,7 +1106,7 @@
     gucDusCd = 0; kalpDusCd = 0; altinDusCd = 0;
     challenges = []; challengeShown = {}; challengeMul = 1; banished = {}; banishLeft = 2;
     flash = 0; bannerT = 0; introduced = {}; milestoneShown = {}; treasureT = 60; phaseShown = {};
-    evreSayac = {}; maksSv = 0;
+    evreSayac = {}; maksSv = 0; shakeT = 0; shakeFaz = 0;
     bossCount = 0; nextBossAt = 120; shotCount = 0; pulseT = 0;
     player.crit = 0;
     diff = DIFFS.normal;   // tek zorluk; gerçek zorluk zamanla artan spawn/HP'den gelir
@@ -1268,7 +1268,17 @@
   // Sarsıntı tavanı düşük tutulur; yoğun oyunda (yüzlerce kesim/sn) sürekli maxlanıp mide bulandırmasın.
   // SARSINTI KISILDI (Alex: 'cok geliyor'). Cagri yerlerindeki goreli siddet
   // korunuyor, genel siddet yariya iniyor ve tavan 7 -> 3.5.
-  function addShake(n) { if (meta.settings.shake) shake = Math.min(shake + n * 0.5, 3.5); }
+  // FAZ: yeni bir sarsinti baslarken yon degisir, boylece her vurus ayni
+  // yone savrulmaz; ama TEK bir sarsinti kendi icinde puruzsuz kalir.
+  function addShake(n) {
+    if (!meta.settings.shake) return;
+    // FAZ RNG TUKETMEZ. rand() cagirmak GORSEL bir efektin oyun rastgeleligini
+    // kaydirmasi demek: sarsinti eklemek dusman dogumunu, ganimeti, boss omrunu
+    // degistiriyordu (olculdu: magaza araligi 120 -> 228 sn'ye kaydi). Faz
+    // sarsinti saatinden turetiliyor: yine her vuruste farkli, ama oyuna dokunmuyor.
+    if (shake < 0.4) shakeFaz = (shakeT * 7.13) % TAU;
+    shake = Math.min(shake + n * 0.5, 3.5);
+  }
   // İri ölüm vurgusu için soğutma. Sahnede ne kadar çok iri düşman varsa aralık
   // o kadar uzar — vurgu ancak SEYREK olduğunda vurgudur.
   let bigFxT = 0, powerFxT = 0;
@@ -4450,7 +4460,17 @@
     ctx.globalCompositeOperation = 'source-over';
     pIn('arkaplan'); if (dm(1)) drawBackdrop(); pOut();
 
-    const sx = rand(-shake, shake), sy = rand(-shake, shake);
+    // SARSINTI PURUZSUZ OLMALI.
+    // Eskiden her karede BAGIMSIZ rastgele bir kaydirma uygulaniyordu:
+    //   const sx = rand(-shake, shake), sy = rand(-shake, shake);
+    // Bu bir sarsinti degil BEYAZ GURULTU. OLCULDU: kareler arasi baginti
+    // x=-0.09 / y=-0.13 (yani sifir) ve dunya her karede genligin %43'u kadar
+    // RASTGELE zipliyor. Goz hareket degil TITREME goruyor; oyuncu bunu
+    // 'ekran kasiyor' diye okuyor (kullanici bildirimi).
+    // Iki uyumsuz frekansli puruzsuz salinim: ardisik kareler ayni yorunge
+    // uzerinde, baginti ~0.85. Hareket okunuyor, titreme gidiyor.
+    const sx = shake * Math.cos(shakeT * 34 + shakeFaz);
+    const sy = shake * Math.sin(shakeT * 27 + shakeFaz * 1.7);
     ctx.save(); ctx.translate(sx, sy);
     ctx.globalCompositeOperation = 'lighter';
     for (const a of ash) { ctx.globalAlpha = a.a * (a.far ? 0.6 : 1); ctx.fillStyle = '#8fa3c8'; ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, TAU); ctx.fill(); }
@@ -6283,6 +6303,11 @@
   function drawAch() {
     // 4 SUTUN: 22 basarim 3 sutunda 8 satir tutuyor ve panele sigmiyordu.
     // Ust satirda toplam ilerleme cubugu var — kac tanesi acildi bir bakista gorunsun.
+    // KART OLCUSU DEGISMEDI (68 px). Once 76'ya cikarilmisti ama panel yuksekligi
+    // min(H - 150, maxH) ile SINIRLI: 602 istemek paneli buyutmuyor, yalnizca
+    // icerigi disari tasiriyor (olculdu: odul rozeti y=659'da panelin altinda).
+    // Aciklamaya yer KART BUYUTULMEDEN acildi: metin y+33 yerine y+30'dan
+    // basliyor ve kutusu 23 -> 30. Odul rozeti y+61'de, metin 60'ta bitiyor.
     const cols = 4, satir = Math.ceil(ACH.length / cols), kh = 68, gap = 6;   // 1280x720de panel en fazla 570 px
     const { px, py, pw } = panel('ACHIEVEMENTS', 96 + satir * (kh + gap) + 14);
     const acik = Object.keys(meta.ach || {}).length;
@@ -6315,7 +6340,7 @@
       ctx.fillStyle = got ? "#ffe9a8" : "#7f93b8"; ctx.font = "700 12px system-ui";
       ctx.fillText(a.name, x + 32, y + 17);
       ctx.fillStyle = got ? "#c7d3ea" : "#5a6b8c"; ctx.font = "500 10px system-ui";
-      wrapFit(a.desc, x + 12, y + 33, cw2 - 24, 23, 10, 1.2);
+      wrapFit(a.desc, x + 12, y + 30, cw2 - 24, 30, 10, 1.2);   // y+33 -> y+30, kutu 23 -> 30
       // ODUL rozeti: zorluk arttikca altin artiyor, oyuncu neyin degdigini gorsun
       ctx.textAlign = "right";
       ctx.fillStyle = got ? "#7bffce" : "#ffb347"; ctx.font = "600 10px system-ui";
@@ -7032,6 +7057,7 @@
     // hissettiriyordu. Hiz %15 -> %40, sureler de asagida yariya indi.
     if (hitStop > 0) { hitStop -= dt; dt *= 0.40; }   // öldürme anı slow-mo
     if (state === 'play') update(dt);
+    shakeT += dt;
     shake -= shake * Math.min(1, dt * 8); if (shake < 0.05) shake = 0;
     menuT += dt;
     updateAsh(dt);
@@ -7132,6 +7158,10 @@
       // Test: sahneyi bosalt. Temas hasarini GERCEKTEN olcmek icin sahnede tek
       // bir dusman olmali; yoksa olculen dusus baska dusmanlardan da gelir.
       wipe() { enemies.length = 0; ebullets.length = 0; },
+      // Test: sarsintiyi dogrudan tetikle. Sarsintinin KARAKTERI (kareler arasi
+      // baginti) baska turlu olculemiyor: dogal yoldan tetiklemek icin oyuncunun
+      // hasar almasi ya da boss oldurmesi gerekiyor ve olcum gurultuye bogluyor.
+      shake(n) { addShake(n); },
       // Test: oyuncunun canini tazele ve vurulma dokunulmazligini kaldir.
       heal() { player.hp = player.maxHp; player.hurt = 0; shieldT = 0; invulnT = 0; },
       // Tek boss'u aninda oldur (test: ganimet toplanmadan spawn olur)

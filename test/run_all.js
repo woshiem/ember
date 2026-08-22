@@ -50,6 +50,10 @@ const jobs = [
   // verilmezse ondan sonraki HER SEY yanlis cizilir ve hicbir hata olusmaz.
   // Ayrica katman sirasi ve animasyonun kare hizindan bagimsizligi.
   ['canvas.js', [], here],
+  // PUNTO TABANI: wrapFit metni sigdirmak icin 9 px e kadar kuculuyor. Tabana
+  // dayanmis yazi kucuk ekranda okunmuyor. Gercekci genislik modeliyle olculur
+  // (canvas.js in kaba measureText taklidi burada sahte sonuc veriyordu).
+  ['punto.js', [], here],
   // SIRALAMA/PROFIL SATIRLARI: bu ekranlar BOS listeyle her zaman temiz
   // gorunuyor. Dusmanca ama YASAL veriyle (32 karakterlik CJK ad, 7 haneli
   // skor, 10 satir) x 10 dil x 5 cozunurluk.

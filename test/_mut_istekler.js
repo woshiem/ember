@@ -59,6 +59,12 @@ const MUT = [
     '      if (maksSv % 10 === 0) {',
     '      if (maksSv % 1 === 0) {',
     'makste odulu 10 seviyede bir'],
+  // Sarsintinin KARAKTERI: puruzsuz salinim yerine her karede bagimsiz
+  // rastgele kaydirma = beyaz gurultu. Siddet ayni kalir, TITREME geri gelir.
+  ['sarsinti yine beyaz gurultu (kareler arasi baginti sifir)',
+    "    const sx = shake * Math.cos(shakeT * 34 + shakeFaz);",
+    "    const sx = rand(-shake, shake);",
+    'sarsinti PURUZSUZ'],
   ['sarsinti yine tam siddette',
     'shake = Math.min(shake + n * 0.5, 3.5);',
     'shake = Math.min(shake + n, 7);',

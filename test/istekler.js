@@ -28,7 +28,14 @@ global.requestAnimationFrame = () => 0;
 if (typeof performance === 'undefined') global.performance = { now: () => Date.now() };
 const storage = {};
 global.localStorage = { getItem: k => (k in storage ? storage[k] : null), setItem: (k, v) => { storage[k] = String(v); }, removeItem: k => { delete storage[k]; } };
-function makeCtx(c) { return new Proxy({}, { get(t, p) { if (Object.prototype.hasOwnProperty.call(t, p)) return t[p]; if (p === 'measureText') return () => ({ width: 10 }); if (p === 'createRadialGradient' || p === 'createLinearGradient') return () => ({ addColorStop() {} }); if (p === 'canvas') return c; return () => {}; }, set(t, p, v) { t[p] = v; return true; } }); }
+// TRANSLATE YAKALANIR: sarsintinin KARAKTERI baska turlu olculemiyor.
+let izleT = false, ilkT = null;
+function makeCtx(c) { return new Proxy({}, { get(t, p) {
+  if (p === 'translate') return (x, y) => { if (izleT && ilkT === null) ilkT = [x, y]; };
+  if (Object.prototype.hasOwnProperty.call(t, p)) return t[p];
+  if (p === 'measureText') return () => ({ width: 10 });
+  if (p === 'createRadialGradient' || p === 'createLinearGradient') return () => ({ addColorStop() {} });
+  if (p === 'canvas') return c; return () => {}; }, set(t, p, v) { t[p] = v; return true; } }); }
 function makeCanvas() { const c = { width: 300, height: 150, style: {}, addEventListener() {}, removeEventListener() {}, toDataURL: () => 'data:,' }; c.getContext = () => makeCtx(c); return c; }
 const gc = makeCanvas();
 global.addEventListener = () => {}; global.removeEventListener = () => {};
@@ -124,7 +131,13 @@ function bosalt(magazaKapat) {
   }
   check('ARAC: en az iki aralik olculdu', araliklar.length >= 2, araliklar);
   check('magaza araligi en az 120 sn (2 dakika)', araliklar.every(x => x >= 118), araliklar);
-  check('magaza araligi bossla birlikte bile 190 sn yi asmiyor', araliklar.every(x => x <= 190), araliklar);
+  // UST SINIR TEK BIR CEKILISE GORE AYARLANMAMALI. Tuccar boss dovusunde
+  // DOGMUYOR (tasarim), dolayisiyla aralik boss'un omrune gore uzayabiliyor:
+  // olculdu, bir cekiliste 228 sn. Dogru degismez 'ust sinir' degil, sayacin
+  // GERCEKTEN 120 sn olmasi: en az bir aralik 120'ye yakin cikmali.
+  check('en az bir aralik tam 2 dakika (sayac gercekten 120 sn)',
+    araliklar.some(x => x >= 118 && x <= 140), araliklar);
+  check('hicbir aralik absurt degil (<= 300 sn)', araliklar.every(x => x <= 300), araliklar);
 }
 
 // ---------------------------------------------------------- 5) HAZINE GOLEMI
@@ -247,6 +260,46 @@ function bosalt(magazaKapat) {
 
 // ------------------------------------------------- 5b) TITREME VE AGIR CEKIM
 {
+  // SARSINTININ KARAKTERI. Siddet degil, ARDISIK KARELER ARASI BAGINTI.
+  // Her karede bagimsiz rastgele kaydirma (rand(-shake, shake)) bir sarsinti
+  // degil BEYAZ GURULTU'dur: baginti ~0, dunya her karede rastgele zipliyor ve
+  // oyuncu bunu 'ekran kasiyor' diye okuyor. OLCULDU: eski hal x=-0.09/y=-0.13,
+  // puruzsuz hal x=0.74/y=0.77; kare basina sicrama genligin %43'unden %21'ine.
+  {
+    E.cheat.char('sword'); E.start();
+    for (let i = 0; i < 120; i++) { bosalt(true); E.cheat.invuln(9); E.step(1, 1 / 60); }
+    const ornek = [];
+    for (let i = 0; i < 240; i++) {
+      bosalt(true);
+      if (E.state().state === 'over') break;
+      if (i % 20 === 0) E.cheat.shake(14);
+      E.cheat.invuln(9);
+      izleT = true; ilkT = null;
+      E.step(1, 1 / 60);
+      izleT = false;
+      if (ilkT) ornek.push(ilkT);
+    }
+    const xs = ornek.map(p => p[0]), ys = ornek.map(p => p[1]);
+    const genlik = Math.max(...xs.map(Math.abs), ...ys.map(Math.abs));
+    function baginti(d2) {
+      const n = d2.length, ort = d2.reduce((x, y) => x + y, 0) / n;
+      let ust = 0, alt = 0;
+      for (let i = 0; i < n; i++) alt += (d2[i] - ort) * (d2[i] - ort);
+      for (let i = 1; i < n; i++) ust += (d2[i] - ort) * (d2[i - 1] - ort);
+      return alt > 0 ? ust / alt : 0;
+    }
+    let sicrama = 0;
+    for (let i = 1; i < ornek.length; i++) sicrama += Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+    sicrama /= Math.max(1, ornek.length - 1);
+    const bx = baginti(xs), by = baginti(ys);
+    check('ARAC: sarsinti gercekten olculdu (bos denetim degil)',
+      ornek.length > 200 && genlik > 1, { kare: ornek.length, genlik: +genlik.toFixed(2) });
+    check('sarsinti PURUZSUZ (kareler arasi baginti >= 0.6, beyaz gurultu degil)',
+      bx >= 0.6 && by >= 0.6, { x: +bx.toFixed(3), y: +by.toFixed(3) });
+    check('sarsinti kare basina genligin %35inden fazla ziplamiyor',
+      genlik > 0 && sicrama / genlik <= 0.35,
+      { sicrama: +sicrama.toFixed(2), genlik: +genlik.toFixed(2), oran: +(sicrama / genlik).toFixed(2) });
+  }
   check('sarsinti siddeti yariya indi ve tavan 3.5',
     /shake \+ n \* 0\.5, 3\.5/.test(KAYNAK), (KAYNAK.match(/shake = Math\.min\([^;]*/) || [])[0]);
   check('agir cekim %15 degil %40 hizda',

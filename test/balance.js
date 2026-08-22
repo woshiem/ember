@@ -101,8 +101,20 @@ console.log('--- 0) HIZ: DUSMAN OYUNCUYU YAKALAYABILIYOR MU ---');
     // TABAN hizi eksik olculur. Ilk yazimda dk 18 icin 812 okundu, gercegi 1285:
     // olcum aracinin kendisi yanlisti, esikler yanlis sayilarla konuluyordu.
     E.cheat.invuln(9); E.step(2, 1 / 60);
-    const e = E.cheat.spawnAt(-300, -300, tip);
-    return e ? e.speed : 0;
+    // HIZIN RASTGELE BILESENI VAR: chaser icin `rand(72, 104) + d * 1.1`, yani
+    // 32 px/sn genisliginde bir bant. TEK bir ornegi sabit bir esikle
+    // karsilastirmak, esigi OYUNUN degil O CEKILISIN olcusu yapar: cizimden iki
+    // rand() cagrisi kaldirilinca (sarsinti puruzsuzlestirildi) akis kaydi ve
+    // dk5 194 yerine 235 okundu — oyunda hicbir sey degismeden test kirmizi
+    // yandi. Dokuz orneğin ORTANCASI aliniyor: olculen sey artik dagilim.
+    const ornek = [];
+    for (let i = 0; i < 9; i++) {
+      const e = E.cheat.spawnAt(-300 - i * 40, -300, tip);
+      if (e) ornek.push(e.speed);
+    }
+    if (!ornek.length) return 0;
+    ornek.sort((a, b) => a - b);
+    return ornek[ornek.length >> 1];
   };
   const h = {
     oyuncu: { zayif: Math.round(zayif), orta: Math.round(orta), tam: Math.round(tam) },

@@ -75,6 +75,7 @@ function makeCtx(c) {
         if (!set.textAlign) { d.mirasHiza++; if (d.ornek.length < 5) d.ornek.push('hiza:' + String(s).slice(0, 18) + '[' + tg.textAlign + ']'); }
         if (!set.textBaseline && tg.textBaseline !== 'alphabetic') { d.mirasTaban++; if (d.ornek.length < 5) d.ornek.push('taban:' + String(s).slice(0, 18) + '[' + tg.textBaseline + ']'); }
         log.push({ tip: 'yazi', ad: String(s).slice(0, 24), x, y, alpha: tg.globalAlpha, font: String(tg.font) });
+        const __px = +(String(tg.font).match(/(\d+(?:\.\d+)?)px/) || [0, 13])[1];
       };
       if (p === 'fillRect' || p === 'fill' || p === 'stroke' || p === 'strokeRect') return function () {
         if (!izle) return;
@@ -143,6 +144,11 @@ for (const ek of EKRAN) {
   if (sorun.length) kirli.push(ek + ': ' + sorun.join(', ') + ' | ' + d.ornek.join(' '));
 }
 check('menu ekranlarinda cizim durumu temiz kaliyor', kirli.length === 0, kirli);
+
+// NOT: punto tabani denetimi BURADA DEGIL test/punto.js icinde.
+// Buradaki measureText taklidi kaba (karakter x 6 px) ve wrapFit in kucultme
+// kararlarini yanlis tetikliyor: gercekte 10 px cizilen metinleri 9 px sanip
+// SAHTE hata veriyordu. O denetim gercekci genislik modeliyle ayri dosyada.
 
 // ------------------------------------------------- 2) kosu ici durumlar
 E.goto('menu'); E.start();
