@@ -29,6 +29,10 @@ const jobs = [
   // Parcalar tabloda olsa bile birlesmis hali anahtar eslesmesini kacirabiliyor;
   // bu dosya gercek tr() ile gercek birlesimleri denetler.
   ['lang_compose.js', [], here],
+  // CEVIRILERDE SAYI VE YER TUTUCU: Ingilizce +15% diyen kart baska dilde +51%
+  // derse oyuncuya YALAN gosterilir ve hicbir sey kirilmaz. %s kaybolursa evre
+  // geri sayiminda rakam hic cikmaz.
+  ['lang_sayi.js', [], here],
   // YERLESIM: iki yazi birbirinin ustune binmesin. Mevcut testler yalnizca
   // "panelden/ekrandan tasti mi" diye bakiyordu; ekranin ICINDE ust uste binen
   // metni (uzun ceviriler + kucuk pencere) hicbiri goremiyordu.
@@ -58,6 +62,10 @@ const jobs = [
   // Q/E yetenek, 1/2/3 kart secimi, hareket ve ad girisi ayri kod yollari.
   // Gercek KeyboardEvent gonderilir.
   ['klavye.js', [], here],
+  // SES: hicbir testte calistirilmayan tek buyuk yuzeydi. Asil risk sessiz —
+  // es zamanli ses sayaci (voices, tavan 10) bosalmazsa oyun ONUNCU SESTEN
+  // sonra KALICI olarak susar ve hicbir hata uretmez.
+  ['ses.js', [], here],
   // BOSS HASARI + DUSMAN MERMISININ OKUNABILIRLIGI: boss hasari menace
   // egrisinde kalmisti (Gozcu nun 4 lu serisi ciplak canin %112 si) ve mermi
   // can kalbiyle ayni pembeydi (oyuncu uzerine gidiyordu).
