@@ -2154,9 +2154,6 @@
     return 'http://localhost:3020';
   })();
   const API_URL = () => meta.api || API_FALLBACK;
-  // Gizlilik politikasi web derlemesiyle birlikte yayinlaniyor (build.mjs privacy.html'i
-  // kopyalar) ve Steamworks magaza sayfasinda da ayni adres kullanilir.
-  const PRIVACY_URL = 'https://ember-coral-ten.vercel.app/privacy.html';
   // up: null = henuz bilinmiyor, true = sunucu ayakta, false = ulasilamiyor.
   // downAt: en son ne zaman ulasilamadi (kisa sure tekrar deneme yapmamak icin).
   const online = { board: null, boardAt: 0, friends: null, friendsAt: 0, up: null, downAt: 0, checkedAt: 0, probing: false };
@@ -6574,13 +6571,6 @@
       button(rx, ry2, 250, 34, forgetArm ? 'Are you sure? Click again' : 'Delete online profile', 'forget', null, '#ff8a5a');
       ry2 += 34 + 20;
     } else ry2 += 6;
-    // Oyunun kendi cevrimici hesap sistemi var: isim, arkadas kodu ve skorlar Steam
-    // DISINDA saklaniyor. Oyuncu neyin saklandigini okuyabilecegi yeri bilmeli.
-    // Etiket ve adres AYRI satirda: birlesikken uzun dillerde (RU/PT) panelin
-    // sag kenarindan tasiyordu.
-    ctx.fillStyle = '#5d6b88'; ctx.font = '400 11px system-ui';
-    ctx.fillText('Privacy policy: ', rx, ry2); ry2 += 14;
-    ctx.fillText(PRIVACY_URL, rx, ry2);
     // NOT: "Veri / T\u00fcm verileri s\u0131f\u0131rla" b\u00f6l\u00fcm\u00fc SOL s\u00fctunda \u00e7iziliyor (yukar\u0131da).
     // Burada da b\u0131rak\u0131l\u0131rsa d\u00fc\u011fme \u0130K\u0130 KEZ \u00e7izilir ve alttaki panelden ta\u015far.
   }

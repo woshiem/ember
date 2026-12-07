@@ -97,12 +97,6 @@ function build(dst, keep = []) {
   if (!html.includes('main.js?v=')) html = html.replace('main.js"', `main.js?v=${shortHash(stripped)}"`);
   fs.writeFileSync(path.join(dst, 'index.html'), html, 'utf8');
 
-  // Gizlilik politikasi web derlemesine girer: oyunun kendi cevrimici hesap sistemi
-  // var (isim, arkadas kodu, skorlar Steam DISINDA saklaniyor), bu yuzden Steamworks
-  // magaza sayfasinda bir gizlilik politikasi baglantisi isteniyor.
-  const gizlilik = path.join(ROOT, 'privacy.html');
-  if (fs.existsSync(gizlilik)) fs.copyFileSync(gizlilik, path.join(dst, 'privacy.html'));
-
   return [src.length, stripped.length];
 }
 

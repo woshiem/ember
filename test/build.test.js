@@ -45,12 +45,12 @@ bildir('yorumlar silinmis (kaynaktan kucuk)', derli.length < kaynak.length * 0.9
   { kaynak: kaynak.length, derli: derli.length });
 
 // ---- KRİTİK DİZGİLER KORUNMUŞ: yorum silici dizgilerin içine girmemeli
-for (const parca of ['http://localhost:3020', 'privacy.html', 'source-over', 'lighter']) {
+for (const parca of ['http://localhost:3020', 'source-over', 'lighter']) {
   bildir('dizge korunmus: ' + parca, derli.includes(parca));
 }
 
 // ---- yardımcı dosyalar
-for (const f of ['index.html', 'privacy.html', path.join('assets', 'lang.js'), path.join('assets', 'font.css')]) {
+for (const f of ['index.html', path.join('assets', 'lang.js'), path.join('assets', 'font.css')]) {
   bildir('kopyalandi: ' + f, fs.existsSync(path.join(WEB, f)));
 }
 // önbellek kırıcı

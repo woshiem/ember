@@ -172,7 +172,7 @@ check('ARAC: klavye dinleyicileri yakalandi',
     const g1 = E.peekInput();
     check('yazilan harfler girise gidiyor', g1 && /Alex$/.test(g1.value), g1);
     tus('Backspace'); adim(1);
-    check('Backspace son harfi siliyor', E.peekInput() && /Emi$/.test(E.peekInput().value), E.peekInput());
+    check('Backspace son harfi siliyor', E.peekInput() && /Ale$/.test(E.peekInput().value), E.peekInput());
     // uzunluk siniri
     for (let i = 0; i < 40; i++) tus('W');
     adim(1);

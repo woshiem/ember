@@ -23,8 +23,7 @@ window.EMBER_KEEP_EN = [
   'Reaper', 'SWARMLING', 'CHARGER', 'JUGGERNAUT',
   'SPITTER', 'DARTER', 'BOMBER', 'SPLITTER',
   'SUMMONER', 'HEALER', 'TREASURE GOBLIN', 'Shielded',
-  'Volatile', 'Nimble',
-  'https://ember-coral-ten.vercel.app/privacy.html'
+  'Volatile', 'Nimble'
 ];
 
 window.EMBER_LANGS = [
@@ -62,7 +61,6 @@ window.EMBER_WORDS = {
     ["🏆 Achievement: ", "🏆 업적: "],
     ["UPGRADE ITEM — ", "아이템 강화 — "],
     ["YOUR BEST TIME: ", "내 최고 시간: "],
-    ["Privacy policy: ", "개인정보 처리방침: "],
     ["Item skipped — ", "아이템 건너뜀 — "],
     ["  (skips left: ", "  (남은 건너뛰기: "],
     ["✔ Daily quest! +", "✔ 일일 퀘스트 완료! +"],
@@ -135,7 +133,6 @@ window.EMBER_WORDS = {
     ["🏆 Achievement: ", "🏆 実績："],
     ["UPGRADE ITEM — ", "アイテム強化 — "],
     ["YOUR BEST TIME: ", "あなたのベストタイム："],
-    ["Privacy policy: ", "プライバシーポリシー："],
     ["Item skipped — ", "アイテムをスキップ — "],
     ["  (skips left: ", "  （残りスキップ："],
     ["✔ Daily quest! +", "✔ デイリークエスト達成！+"],
@@ -208,7 +205,6 @@ window.EMBER_WORDS = {
     ["🏆 Achievement: ", "🏆 Succès : "],
     ["UPGRADE ITEM — ", "AMÉLIORER L’OBJET — "],
     ["YOUR BEST TIME: ", "VOTRE MEILLEUR TEMPS : "],
-    ["Privacy policy: ", "Politique de confidentialité : "],
     ["Item skipped — ", "Objet passé — "],
     ["  (skips left: ", "  (passes restantes : "],
     ["✔ Daily quest! +", "✔ Quête quotidienne ! +"],
@@ -281,7 +277,6 @@ window.EMBER_WORDS = {
     ["🏆 Achievement: ", "🏆 Conquista: "],
     ["UPGRADE ITEM — ", "MELHORAR ITEM — "],
     ["YOUR BEST TIME: ", "SEU MELHOR TEMPO: "],
-    ["Privacy policy: ", "Política de privacidade: "],
     ["Item skipped — ", "Item pulado — "],
     ["  (skips left: ", "  (pulos restantes: "],
     ["✔ Daily quest! +", "✔ Missão diária! +"],
@@ -354,7 +349,6 @@ window.EMBER_WORDS = {
     ["🏆 Achievement: ", "🏆 Достижение: "],
     ["UPGRADE ITEM — ", "УЛУЧШИТЬ ПРЕДМЕТ — "],
     ["YOUR BEST TIME: ", "ВАШЕ ЛУЧШЕЕ ВРЕМЯ: "],
-    ["Privacy policy: ", "Политика конфиденциальности: "],
     ["Item skipped — ", "Предмет пропущен — "],
     ["  (skips left: ", "  (пропусков осталось: "],
     ["✔ Daily quest! +", "✔ Ежедневное задание! +"],
@@ -421,7 +415,6 @@ window.EMBER_WORDS = {
     ["THREAT ", "威胁 "],
     [" or ", " 或 "],
     [" will not appear again this run (", " 本局不会再出现（"],
-    ["Privacy policy: ", "隐私政策："],
     ["1 / 2 / 3   or   CLICK", "1 / 2 / 3   或   点击"],
     [" = banish this card for the run (", " = 本局放逐此卡（"],
     [" unlocked! (record level ", " 已解锁！（纪录等级 "],
@@ -484,7 +477,6 @@ window.EMBER_WORDS = {
     ["Leave empty to auto-detect: ", "留空则自动检测："],
   ],
   tr: [
-    ['Privacy policy: ', 'Gizlilik politikası: '],
     ['1 / 2 / 3   or   CLICK', '1 / 2 / 3   ya da   TIKLA'],
     [' = banish this card for the run (', ' = bu kartı bu koşuda sürgün et ('],
     [' unlocked! (record level ', ' açıldı! (rekor seviye '],
@@ -519,7 +511,6 @@ window.EMBER_WORDS = {
     ["Leave empty to auto-detect: ", "Otomatik bulmak için boş bırak: "],
   ],
   es: [
-    ['Privacy policy: ', 'Política de privacidad: '],
     ['1 / 2 / 3   or   CLICK', '1 / 2 / 3   o   CLIC'],
     [' = banish this card for the run (', ' = destierra esta carta en la partida ('],
     [' unlocked! (record level ', ' desbloqueado! (nivel récord '],
@@ -554,7 +545,6 @@ window.EMBER_WORDS = {
     ["Leave empty to auto-detect: ", "Déjalo vacío para detectar: "],
   ],
   de: [
-    ['Privacy policy: ', 'Datenschutzerklärung: '],
     ['1 / 2 / 3   or   CLICK', '1 / 2 / 3   oder   KLICK'],
     [' = banish this card for the run (', ' = diese Karte für den Lauf verbannen ('],
     [' unlocked! (record level ', ' freigeschaltet! (Rekordstufe '],
